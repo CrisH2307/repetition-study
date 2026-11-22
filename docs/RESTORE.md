@@ -11,7 +11,7 @@ docker exec repetition-study-db-1 psql -U repetition -d postgres -c "CREATE DATA
 
 ## Steps
 
-1. Take the backup. Use the live address Fly gave you for `DATABASE_URL` (see `docs/DEPLOY.md`, section C):
+1. Take the backup. Use the live Supabase address for `DATABASE_URL` (see `docs/DEPLOY.md`, section C):
 
 ```bash
 DATABASE_URL="<live database address>" deploy/backup.sh
@@ -59,4 +59,4 @@ Copy everything on your screen to Cris and stop. Do not retry against the live d
 |------|-------------|-------------|--------------|--------------|---------|
 |      |             |             |              |              |         |
 
-Unverified: how long Fly Managed Postgres keeps its own automatic backups, and whether it offers a point-in-time restore. Ask Fly and write the answer here: ______
+Unverified: how long Supabase keeps its own automatic backups, and whether it offers a point-in-time restore. Check the Supabase dashboard and write the answer here: ______

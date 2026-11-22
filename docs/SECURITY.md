@@ -4,7 +4,7 @@ Checked against the code on branch `chore/load-security` on 2026-11-16. Each lin
 
 | # | Area | Result | What was checked |
 |---|------|--------|------------------|
-| 1 | Cookie flags | pass | `session` cookie is HttpOnly, SameSite=Lax, Secure unless `COOKIE_SECURE=false` (`internal/auth/http.go`). `fly.toml` sets it true. |
+| 1 | Cookie flags | pass | `session` cookie is HttpOnly, SameSite=Lax, Secure unless `COOKIE_SECURE=false` (`internal/auth/http.go`). `render.yaml` sets it true. |
 | 2 | Session token storage | pass | Invites and sessions are stored as SHA-256 hashes, never raw (`internal/auth/auth.go`). |
 | 3 | Session length | pass | Fixed in P3-HARDEN. Sessions expire after 14 idle days (`domain.SessionIdleTTL`, `last_seen_at`); `POST /v1/auth/sign-out?all=true` ends all of a user's sessions. Tests `TestIdleSessionExpires`, `TestSignOutEverywhereAndRevoke`, `TestSignOutAllQuery`, `TestAuthStore` |
 | 4 | Invite links | pass | Fixed in P3-HARDEN. `go run ./cmd/invite -revoke <link>` ends the invite and its sessions. Tests `TestRevokeByLink`, `TestSignOutEverywhereAndRevoke`, `TestAuthStore` |
@@ -17,11 +17,11 @@ Checked against the code on branch `chore/load-security` on 2026-11-16. Each lin
 | 11 | Poppler load | pass | Fixed in P3-HARDEN. A global queue allows `POPPLER_CONCURRENT` (2) reads at once; the rest wait with status reading. No per-process memory limit. Covered by the semaphore in `readUpload`; unverified under real load |
 | 12 | Container user | pass | Image runs as non-root `USER app`. |
 | 13 | Server timeouts | pass | Header 5 s, read 15 s, write 30 s, idle 2 min (`internal/app/wire.go`). |
-| 14 | Rate limits | pass | Fixed in P3-HARDEN. Token buckets in memory: sign-in per student address forwarded by Vercel (`RATE_SIGNIN_PER_MIN` 10) plus a larger cap per Fly address (`RATE_SIGNIN_EDGE_PER_MIN` 120), writes per session (`RATE_WRITES_PER_MIN` 120), teach turns per session (`RATE_TURNS_PER_MIN` 30); 429 with plain words. Tests `TestRateLimitSignInAndTurns`, `TestSignInKeyedPerStudentBehindEdge`, `TestLimiterRefills` |
+| 14 | Rate limits | pass | Fixed in P3-HARDEN. Token buckets in memory: sign-in per student address forwarded by Vercel (`RATE_SIGNIN_PER_MIN` 10) plus a larger cap per peer address (no client header is trusted, D54) (`RATE_SIGNIN_EDGE_PER_MIN` 120), writes per session (`RATE_WRITES_PER_MIN` 120), teach turns per session (`RATE_TURNS_PER_MIN` 30); 429 with plain words. Tests `TestRateLimitSignInAndTurns`, `TestSignInKeyedPerStudentBehindEdge`, `TestLimiterRefills` |
 | 15 | Webhook signature | n/a | Moot: billing is deferred, no webhook exists. Re-check if P3-BILLING is ever built |
 | 16 | Browser security headers | pass | Fixed in P3-HARDEN. Every API reply sets `X-Content-Type-Options: nosniff`, a strict CSP, `Cache-Control: no-store`, `Referrer-Policy`, and HSTS when the cookie is Secure. Test `TestHardenHeaders` |
 | 17 | Student text as data | pass | Rule in `CLAUDE.md`; covered by the injection tests (D24). Not re-tested here. |
-| 18 | Logs | unverified | A search found no code logging tokens. Fly's own request logs may hold URLs; invite tokens sit after `#` so they are not in URLs (D29). |
+| 18 | Logs | unverified | A search found no code logging tokens. Render's own request logs may hold URLs; invite tokens sit after `#` so they are not in URLs (D29). |
 
 ## Load result for G3 (local, fake model)
 
@@ -29,4 +29,4 @@ Tool: `go run ./cmd/loadtest` (refuses any host but localhost, or one named with
 
 ## Open after P3-HARDEN
 
-Gaps 3, 4, 9, 11, 14 and 16 are fixed. Gap 15 is moot. Still open: lines 6 and 18 are unverified. Rate limit and upload counters are per process (fly machine); share them if the app ever runs on more than one machine. The store test for gaps 3 and 4 needs `DATABASE_URL` and was skipped on the machine that wrote it.
+Gaps 3, 4, 9, 11, 14 and 16 are fixed. Gap 15 is moot. Still open: lines 6 and 18 are unverified. Rate limit and upload counters are per process (one instance); share them if the app ever runs on more than one machine. The store test for gaps 3 and 4 needs `DATABASE_URL` and was skipped on the machine that wrote it.

@@ -1,0 +1,3 @@
+- render.yaml (free Docker, /healthz, secrets sync: false); Dockerfile start `migrate && exec api`.
+- clientIP uses RemoteAddr only; edge cap becomes shared. Test: forged headers do not dodge it.
+- vercel.json to repetition-study.onrender.com; fly.toml removed; DEPLOY, RESTORE, PLAN, SECURITY, DECISIONS D54.
