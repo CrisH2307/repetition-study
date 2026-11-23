@@ -66,11 +66,11 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
-// clientIP prefers Fly's own header, which a client cannot set on Fly.
+// clientIP is the address of the peer that opened the connection. No client
+// header is trusted: Render's docs do not say which header carries the real
+// address (unverified), and forwarding headers can be set by any caller. On
+// Render this is Render's proxy, so the edge cap is shared by all callers.
 func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("Fly-Client-IP"); ip != "" {
-		return ip
-	}
 	h, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -90,7 +90,7 @@ func studentIP(r *http.Request) string {
 
 // Harden wraps the API with security headers (gap 16) and rate limits (gap
 // 14). Limits per minute come from RATE_SIGNIN_PER_MIN (10, per student address from Vercel, else per
-// Fly address), RATE_SIGNIN_EDGE_PER_MIN (120, per Fly address; a class behind
+// peer address), RATE_SIGNIN_EDGE_PER_MIN (120, per peer address; a class behind
 // one Vercel edge fits, a header-rotating direct caller does not),
 // RATE_WRITES_PER_MIN (120) and RATE_TURNS_PER_MIN (30), both per session.
 func Harden(next http.Handler, secure bool) http.Handler {

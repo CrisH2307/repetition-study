@@ -16,7 +16,7 @@ func TestCheckHost(t *testing.T) {
 		}
 	}
 	bad := []struct{ base, allow string }{
-		{"https://space-repetition-api.fly.dev", ""}, {"https://evil.com", "other.com"},
+		{"https://repetition-study.onrender.com", ""}, {"https://evil.com", "other.com"},
 		{"http://localhost.evil.com", ""}, {"nonsense", ""},
 	}
 	for _, c := range bad {

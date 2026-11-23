@@ -21,4 +21,4 @@ WORKDIR /app
 ENV WEB_DIR=/srv/web PORT=8080
 USER app
 EXPOSE 8080
-CMD ["api"]
+CMD ["sh", "-c", "migrate && exec api"]

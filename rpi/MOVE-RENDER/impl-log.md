@@ -1,0 +1,1 @@
+- Done as planned. `go vet ./...` and `go test ./...` run (see PR). No fly or render command run, nothing deployed.

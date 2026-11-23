@@ -1,57 +1,61 @@
-# Deploy (P1-DEPLOY)
+# Deploy (P1-DEPLOY, moved to Render in D54)
 
-Shape (D32): Vercel serves the web app. The API runs as the Docker image from `Dockerfile` on Fly.io (Toronto). Vercel forwards `/v1/*` and `/healthz` to the API, so the sign-in cookie stays on one site.
+Shape: Vercel serves the web app. The API runs as the Docker image from `Dockerfile` on Render's free web service. The database is free Postgres on Supabase. Vercel forwards `/v1/*` and `/healthz` to the API, so the sign-in cookie stays on one site (D45).
 
-Nothing here costs money until you click a paid button. Never paste secrets into git.
+Nothing here costs money. Never paste secrets into git. You do every account step yourself.
+
+## Risks, in plain words
+
+- **Sleep.** The free API goes to sleep after 15 minutes with no visits. The first visit after that takes about a minute to wake. Tell students to expect it.
+- **Slow.** It gets 0.1 of a CPU and 512 MB. Reading a PDF will be slow, and big files may fail.
+- **Region.** The free service runs in the US (D17: the database was meant to be Canadian, so this is disclosed to students). Whether Render's free plan offers a Canadian region is unverified. Supabase stays the database.
+- **No shell.** Free Render has no shell. Invites and exports run from your laptop (section D).
+- **Files vanish.** Render wipes the disk on restart. The app keeps nothing on disk that must survive (PDF reading uses a temporary folder it deletes).
+- **Sign-in limit.** Render's docs do not say which header holds a visitor's address (unverified), so the API trusts none. The "edge" sign-in cap (`RATE_SIGNIN_EDGE_PER_MIN`, 120) now counts everyone together.
 
 ## What is and is not verified
 
 Checked in Vercel's docs (2026-11-16): a rewrite to an outside URL keeps the browser address and acts as a reverse proxy.
-**Not stated in the docs, so unverified:** whether cookies (`Set-Cookie`) and POST bodies pass through, whether Server-Sent Events (live streams) are streamed or buffered, any proxy time limit, Canadian region for the proxy, and whether the catch-all rule leaves real files alone.
-Plain risk: if live streams do not work through Vercel, the study chat will look stuck. Test step 5 below. If it fails, tell Cris; the fallback is to serve the web app from the API image itself (it already can, with `WEB_DIR`) and drop Vercel.
-Project must be new (created after 2026-04-06) or caching of proxied replies may apply; the API should send `Cache-Control: no-store` (unverified that it does).
+**Not stated in the docs, so unverified:** whether cookies (`Set-Cookie`) and POST bodies pass through, whether live streams (SSE) are streamed or buffered, any proxy time limit, and whether the catch-all rule leaves real files alone. If live streams do not work through Vercel, the study chat will look stuck. Test step E. If it fails, tell Cris.
+Checked in Render's docs (2026-11-22): free plans cannot use a pre-deploy command, have no shell, and have a wiped disk; free services sleep after 15 minutes and wake in about a minute; `render.yaml` fields `runtime`, `plan`, `healthCheckPath`, `dockerfilePath` exist. **Unverified:** the `sync: false` secret syntax (read from a summary), which regions free allows, and the client address header.
 
-## A. Vercel project
+## A. Cut-over order
 
-1. Vercel, Add New Project, import `CrisH2307/repetition-study`.
-2. Root Directory: leave as the repo root. Framework Preset: Other. `vercel.json` sets build and output.
-3. Production branch: `main`. (Vercel previews qa if you want.)
-4. In `vercel.json` the API address is `space-repetition-api.fly.dev`; change it only if you rename the Fly app.
-5. Deploy. Open the Vercel URL. `/healthz` should say ok.
+1. Section B: create the Render service from `render.yaml`.
+2. Set the secrets, then check `https://repetition-study.onrender.com/healthz` says ok.
+3. Only then release qa to main. That switches Vercel to Render.
+4. Test section E on the Vercel address.
+5. Delete the Fly app yourself, last.
 
-## B. API on Fly.io (Toronto)
+## B. API on Render (free)
 
-Files: `fly.toml` (app `space-repetition-api`, region `yyz`, port 8080, `/healthz` check, release command `migrate`, one machine always on). If the app name is taken, change `app` in `fly.toml` and the two `fly.dev` addresses in `vercel.json`.
-
-Verified in Fly docs (2026-11-16): `yyz` is Toronto and can host Managed Postgres; the release command runs `migrate` in a temporary machine with the new image and secrets, and a failure stops the deploy; Fly's old unmanaged Postgres is no longer maintained, so use **Managed Postgres**.
-Unverified: Managed Postgres backup length and restore commands (docs show only "automatic backups"), prices in `yyz`, how long Fly keeps a live stream open (docs list an idle timeout setting, no default).
-Cost: Fly is paid. Managed Postgres plans start at about $38/month (Basic) plus storage per Fly's page; an always-on machine is also billed (amount unverified). Nothing here is started for you.
-
-1. Install `flyctl` and sign in yourself (`fly auth login`). You create the account.
-2. From the repo root: `fly launch --no-deploy --copy-config` and keep the existing `fly.toml` and region `yyz`. Say No to any Postgres offer here.
-3. Database: `fly mpg create`, choose region `yyz`. Then attach it to the app with the Fly steps it prints, which give you a `DATABASE_URL`.
-4. Secrets (you type the values, never paste into git):
-   `fly secrets set DATABASE_URL=... APP_URL=https://<your-vercel-address> OPENROUTER_API_KEY=... STUDENT_MODEL=... CHECKER_MODEL=... MONTHLY_CAP_USD=...`
-   `COOKIE_SECURE` is already `true` in `fly.toml`.
-5. `fly deploy`. The tables are created by the release command before the new version starts.
-6. Check: `https://space-repetition-api.fly.dev/healthz` answers ok.
+1. Create a Render account yourself. Choose New, Blueprint, pick `CrisH2307/repetition-study`, branch `qa`. It reads `render.yaml`.
+2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL` (the Supabase address), `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`. `COOKIE_SECURE` is already `true`.
+3. The service name must be `repetition-study`, because `vercel.json` points at `https://repetition-study.onrender.com`. If Render gives another name, change both rewrites in `vercel.json` to match (and `cmd/loadtest/main_test.go`).
+4. Tables: free Render cannot run a pre-deploy command, so the image runs `migrate` each time it starts, then the API. It is safe to repeat (it skips finished migrations and takes a lock). If it fails, the service does not start and the Render log shows why.
+5. Check: `https://repetition-study.onrender.com/healthz` answers ok (the first try may take a minute).
 
 ## C. Backups and one restore test
 
-1. Fly Managed Postgres says it takes automatic backups. Ask Fly (or read the Managed Postgres backup page) how long it keeps them and write it here: ______ (unverified).
-2. Your own copy as well: run `deploy/backup.sh` once a day with `DATABASE_URL` set (needs `pg_dump`; to reach the database from your laptop use the connection step Fly prints, unverified). Keep the file somewhere in Canada.
-3. Restore test, once, before real students: make an empty scratch database (a second `fly mpg create` cluster costs money, so delete it right after, or use a local Postgres), then
+1. Supabase backups: check on its dashboard how long the free plan keeps them and write it here: ______ (unverified).
+2. Your own copy: run `deploy/backup.sh` once a day with `DATABASE_URL` set (needs `pg_dump`). Keep the file somewhere in Canada.
+3. Restore test, once, before real students: use a local Postgres or an empty scratch database, then
    `RESTORE_URL=<scratch url> deploy/restore-test.sh backup-<date>.dump`.
 4. Pass: no errors, and the number is not 0. On failure copy the output to Cris and stop.
 
-## D. Invites and exports (run on Fly)
+## D. Invites and exports (run from your laptop)
 
-The image has the `invite` and `export` commands. Run them on the live machine, where `DATABASE_URL` and `APP_URL` are already set. `fly ssh console -C "<command>"` runs one command on the machine (flag `-C` per Fly docs: unverified, run `fly ssh console --help` to confirm). If the machine is asleep, the first call wakes it.
+Render's free plan has no shell, so run the commands from the repo on your laptop (Go installed), pointed at the live database. Set the two variables in that terminal first (do not save them in a file in git):
+
+```
+export DATABASE_URL="<the Supabase address>"
+export APP_URL="<your Vercel address>"
+```
 
 Make an invite:
 
 ```
-fly ssh console -C "invite -name Dino"
+go run ./cmd/invite -name Dino
 ```
 
 It prints one link ending in `/invite#...`. Send it **privately** (D35): the link keeps working after first use and always signs in the same person, so it works like a password. It is how a student adds a second device. Anyone who has it can sign in as them.
@@ -59,12 +63,19 @@ It prints one link ending in `/invite#...`. Send it **privately** (D35): the lin
 Pilot numbers and disputes as CSV:
 
 ```
-fly ssh console -C "export -metrics" > metrics.csv
-fly ssh console -C "export -disputes" > disputes.csv
+go run ./cmd/export -metrics > metrics.csv
+go run ./cmd/export -disputes > disputes.csv
 ```
 
-`-metrics -weeks 4` limits history (default 12). If the file has extra text at the top, open it and delete the lines above the header row (unverified whether `fly ssh` adds any). They print nothing but CSV when it works.
+`-metrics -weeks 4` limits history (default 12). They print nothing but CSV when it works.
 
-## E. Final check (step 5)
+## E. Final check
 
 Sign in with the invite link, open a study chat, and watch the AI student's replies appear as they stream. If the page stays blank until the end, or sign-in does not stick, copy what you saw to Cris and stop.
+
+## F. Vercel project
+
+1. Vercel, Add New Project, import `CrisH2307/repetition-study`.
+2. Root Directory: the repo root. Framework Preset: Other. `vercel.json` sets build, output and the API address.
+3. Production branch: `main`.
+4. Deploy. Open the Vercel URL. `/healthz` should say ok (the API may need a minute to wake).

@@ -1,0 +1,3 @@
+- Render docs (2026-11-22): free has no preDeployCommand (paid only), no shell, wiped disk, sleeps after 15 min, wake about 1 min, 750 hours a month.
+- Unverified: client IP header (docs pages not found; community posts say X-Forwarded-For is appended, not reset, so spoofable), free regions, `sync: false` exact syntax.
+- Disk writes: only `internal/course/pdf.go` (temp dir per PDF read). `cmd/evalcheck` writes files but is offline. Nothing must survive a restart.

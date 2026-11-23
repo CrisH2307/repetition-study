@@ -34,7 +34,7 @@ func TestRateLimitSignInAndTurns(t *testing.T) {
 	h := Harden(http.HandlerFunc(ok), true)
 	code := func(path, ip string) int {
 		r := httptest.NewRequest("POST", path, nil)
-		r.Header.Set("Fly-Client-IP", ip)
+		r.RemoteAddr = ip + ":4000"
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
 		return rec.Code
@@ -103,7 +103,7 @@ func TestSignInKeyedPerStudentBehindEdge(t *testing.T) {
 	h := Harden(http.HandlerFunc(ok), true)
 	code := func(edge, student string) int {
 		r := httptest.NewRequest("POST", "/v1/auth/redeem", nil)
-		r.Header.Set("Fly-Client-IP", edge)
+		r.RemoteAddr = edge + ":4000"
 		r.Header.Set("X-Vercel-Forwarded-For", student)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
@@ -126,5 +126,25 @@ func TestSignInKeyedPerStudentBehindEdge(t *testing.T) {
 	}
 	if c := code("7.7.7.7", "10.2.9.9"); c != 429 {
 		t.Errorf("rotating headers = %d, want 429", c)
+	}
+}
+
+func TestForgedClientIPHeadersIgnored(t *testing.T) {
+	t.Setenv("RATE_SIGNIN_EDGE_PER_MIN", "5")
+	h := Harden(http.HandlerFunc(ok), true)
+	n := 0
+	for i := 0; i < 8; i++ {
+		r := httptest.NewRequest("POST", "/v1/auth/redeem", nil)
+		r.RemoteAddr = "6.6.6.6:4000"
+		r.Header.Set("Fly-Client-IP", fmt.Sprintf("10.9.0.%d", i))
+		r.Header.Set("X-Forwarded-For", fmt.Sprintf("10.8.0.%d", i))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code == 429 {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("429s = %d, want 3: rotating client headers must not dodge the edge cap", n)
 	}
 }

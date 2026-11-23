@@ -1,0 +1,27 @@
+# Render Blueprint: one free Docker web service for the API (D54).
+# Secrets use sync: false, so Render asks for them in the dashboard; never put values here.
+# No preDeployCommand: Render allows it only on paid plans. The Dockerfile start command runs `migrate` first.
+services:
+  - type: web
+    name: repetition-study
+    runtime: docker
+    plan: free
+    region: oregon # unverified: which regions free allows; D17 US disclosure
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off" # Cris deploys by hand
+    envVars:
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: STUDENT_MODEL
+        sync: false
+      - key: CHECKER_MODEL
+        sync: false
+      - key: MONTHLY_CAP_USD
+        sync: false
