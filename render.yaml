@@ -25,3 +25,5 @@ services:
         sync: false
       - key: MONTHLY_CAP_USD
         sync: false
+      - key: DB_MAX_CONNS
+        sync: false
