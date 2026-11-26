@@ -1,6 +1,6 @@
 # Plan
 
-This replaces the hackathon plan of 2026-11-09. Why: `docs/improved/strategy-review-fable.md` (called "the review") found the checker was never run on a real model, and Cris and Dino approved its recommendations. Decisions are in `docs/DECISIONS.md`. Rules for agents are in `CLAUDE.md`. How to run agents and which model to use is in `docs/CLAUDE-CODE-SETUP.md`. Testing for Dino is in `docs/TESTING.md`.
+This replaces the hackathon plan of 2026-11-09. Why: `docs/archive/strategy-review-fable.md` (called "the review") found the checker was never run on a real model, and Cris and Dino approved its recommendations. Decisions are in `docs/DECISIONS.md`. Rules for agents are in `CLAUDE.md`. How to run agents and which model to use is in `docs/CLAUDE-CODE-SETUP.md`. Testing for Dino is in `docs/TESTING.md`.
 
 ## What we are building
 
@@ -8,11 +8,20 @@ A student explains a concept in a derivation-heavy course, typing LaTeX. An AI s
 
 ## Where we are
 
-Phase 1 and Phase 2 shipped to `main` in release #139 and are deployed: the web app on Vercel and the API on Fly.io Toronto (moving to Render free, D54). Phase 3 (sharing, landing site, accessibility, hardening) is in progress; billing is deferred (D49). Dino's test of the live site is #138. The notes below are the Phase 0 history.
+The web app runs on Vercel. The API runs on Render free, and the database runs on Supabase free (D54). Phases 0 to 3 are shipped to `main` in releases #139, #162 and #169. Billing is deferred (D49).
 
-Built and merged into `qa`: contract v2, citation verification (`internal/cite`), Postgres store, scheduler fixes, planner time zones, a vendor-neutral LLM layer with metering and a spend cap, the outage state (`unchecked`, no schedule change), the API handlers, a typed teach page in `web/`, never-taught concepts counting as due, a `fake-down` checker switch, `cmd/evalcheck` running all 8 gate suites, and frozen human labels (Dino and a classmate, kappa 0.964, 2 settled).
-
-Left: real model runs (the live check of the LLM layer, then P0-GATE, #23; steps in `docs/GATE.md`), Dino's page testing (#26, `docs/TESTING.md`), and the UI design (#51). Gate run 1 is recorded in `eval/results/gate-2026-11-15-run1.md`. Gate run 2 (2026-11-16, test split, after D23, D24, a JSON retry and an AI student prompt fix): 6 of 8 rows pass. After the person review in #67 (13 of 13 quotes relevant, l05 not a leak), all 8 rows meet their bar: gate G0 is met on GPT 6 Luna. Report: `eval/results/gate-2026-11-16-run2.md`.
+Open issues:
+- #67 Dino tries the full product with real AI
+- #138 Dino tests the live site
+- #140 finish leftovers and deploy doc fixes
+- #142 five answers from Cris before launch
+- #170 move the Go API to Render
+- #172 UX polish
+- #173 faster Today and Week pages
+- #174 remove dead Go code
+- #177 keep-alive ping and Docker check
+- #180 Supabase deploy notes
+- #181 this docs cleanup
 
 ## Phase 0: prove the checker (target: tonight, then Dino tests)
 
