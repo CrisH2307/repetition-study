@@ -149,9 +149,10 @@ function ReportView({ r: first, id, mine, onAgain }: { r: Report; id: string; mi
             <button className="plain" onClick={onAgain}>Try later</button></div>
         </div>
       ) : r.schedule && (
-        <div className="card" role="status">
-          Next review: {before && <><s>{day(before)}</s> &rarr; </>}<strong>{day(r.schedule.due_after)}</strong>
-          <div className="note">{reasonLine(r)}</div>
+        <div className="card outcome" role="status">
+          <small>Next review:</small>
+          <div className="when">{before && <><s>{day(before)}</s> <span aria-hidden="true">&rarr;</span> </>}<strong>{day(r.schedule.due_after)}</strong></div>
+          <p>{reasonLine(r)}</p>
         </div>
       )}
       {err && <div className="error" role="alert">{err}</div>}
