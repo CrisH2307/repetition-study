@@ -445,3 +445,79 @@ func TestHealthzPingsDatabase(t *testing.T) {
 		}
 	}
 }
+
+// okTurns answers every turn with one token, so the handler's own limits are what the test sees.
+type okTurns struct{ *fakes.TeachEngine }
+
+func (okTurns) Turn(context.Context, string, string, string) (<-chan domain.Delta, error) {
+	ch := make(chan domain.Delta, 1)
+	ch <- domain.Delta{Text: "why?"}
+	close(ch)
+	return ch, nil
+}
+
+func TestTurnTextAndCountCaps(t *testing.T) {
+	clock := fakes.NewClock()
+	h := NewHandler(Deps{Teach: okTurns{&fakes.TeachEngine{}}, Sched: &fakes.Scheduler{Clock: clock}, Subjects: &memSubjects{}, Clock: clock})
+	long := strings.Repeat("a", maxTurnChars+1)
+	for _, body := range []string{`{"transcript":"` + long + `"}`, `{"transcript":"x","latex":"` + long + `"}`} {
+		rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", body)
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "too long") {
+			t.Errorf("oversized turn: got %d %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", `{"transcript":"`+strings.Repeat("a", maxTurnChars)+`"}`); rec.Code != 200 {
+		t.Errorf("a turn at exactly the cap: got %d, want 200", rec.Code)
+	}
+	for i := 2; i <= maxTurns; i++ {
+		if rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", `{"transcript":"hi"}`); rec.Code != 200 {
+			t.Fatalf("turn %d: got %d", i, rec.Code)
+		}
+	}
+	rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", `{"transcript":"hi"}`)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "This session is long enough. Press Finish.") {
+		t.Errorf("turn %d: got %d %s", maxTurns+1, rec.Code, rec.Body)
+	}
+	if rec := do(h, "POST", "/v1/teach/sessions/other/turns", `{"transcript":"hi"}`); rec.Code != 200 {
+		t.Errorf("another session is not affected: got %d", rec.Code)
+	}
+}
+
+// slowFinish is a checker that takes longer than the server's write timeout.
+type slowFinish struct {
+	*fakes.TeachEngine
+	wait time.Duration
+}
+
+func (s slowFinish) Finish(ctx context.Context, id string) (domain.Report, error) {
+	select {
+	case <-time.After(s.wait):
+	case <-ctx.Done():
+		return domain.Report{}, ctx.Err()
+	}
+	return domain.Report{SessionID: id}, nil
+}
+
+// The real server uses a 30 s write timeout (wire.go). A 40 s Finish must still
+// reach the student; a plain handler without the longer deadline would not.
+func TestFinishOutlivesWriteTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("sleeps 40 s")
+	}
+	clock := fakes.NewClock()
+	h := NewHandler(Deps{Teach: slowFinish{&fakes.TeachEngine{}, 40 * time.Second}, Sched: &fakes.Scheduler{Clock: clock}, Subjects: &memSubjects{}, Clock: clock})
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config.ReadHeaderTimeout, srv.Config.ReadTimeout = 5*time.Second, 15*time.Second
+	srv.Config.WriteTimeout, srv.Config.IdleTimeout = 30*time.Second, 2*time.Minute // same as Open in wire.go
+	srv.Start()
+	defer srv.Close()
+	c := &http.Client{Timeout: 90 * time.Second}
+	resp, err := c.Post(srv.URL+"/v1/teach/sessions/x/finish", "application/json", nil)
+	if err != nil {
+		t.Fatalf("slow finish lost its reply: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Errorf("slow finish: got %d, want 200", resp.StatusCode)
+	}
+}

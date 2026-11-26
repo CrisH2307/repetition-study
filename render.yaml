@@ -28,4 +28,8 @@ services:
       - key: MONTHLY_CAP_USD
         sync: false
       - key: DB_MAX_CONNS
-        sync: false
+        value: "4"
+      - key: UPLOADS_TOTAL_MB
+        value: "40"
+      - key: GOMEMLIMIT
+        value: 400MiB
