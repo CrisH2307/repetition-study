@@ -30,7 +30,7 @@ Checked in Render's docs (2026-11-22): free plans cannot use a pre-deploy comman
 ## B. API on Render (free)
 
 1. Create a Render account yourself. Choose New, Blueprint, pick `CrisH2307/repetition-study`, branch `qa`. It reads `render.yaml`.
-2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL` (the Supabase address), `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`. `COOKIE_SECURE` is already `true`.
+2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL` (the Supabase address), `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `GROQ_API_KEY` (only for a `groq/...` model), `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`. `COOKIE_SECURE` is already `true`.
 3. The service name must be `repetition-study`, because `vercel.json` points at `https://repetition-study.onrender.com`. If Render gives another name, change both rewrites in `vercel.json` to match (and `cmd/loadtest/main_test.go`).
 4. Tables: free Render cannot run a pre-deploy command, so the image runs `migrate` each time it starts, then the API. It is safe to repeat (it skips finished migrations and takes a lock). If it fails, the service does not start and the Render log shows why.
 5. Check: `https://repetition-study.onrender.com/healthz` answers ok (the first try may take a minute).

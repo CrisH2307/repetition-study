@@ -4,7 +4,9 @@
     "claude-sonnet-5-5": {"vendor": "anthropic", "in_per_mtok": 2, "out_per_mtok": 10, "source": "docs/improved/strategy-review-fable.md section 4.5, from Anthropic pricing page, unverified by code"},
     "openrouter/anthropic/claude-sonnet-5.5": {"vendor": "openrouter", "in_per_mtok": 2, "out_per_mtok": 10, "source": "openrouter.ai/api/v1/models, pricing.prompt 0.000002 and pricing.completion 0.00001 per token, read 2026-11-14"},
     "openrouter/google/gemini-3.8-flash": {"vendor": "openrouter", "in_per_mtok": 0.825, "out_per_mtok": 4.125, "source": "openrouter.ai/api/v1/models, pricing.prompt 0.000000825 and pricing.completion 0.000004125 per token, read 2026-11-14"},
-    "openrouter/openai/gpt-6-luna": {"vendor": "openrouter", "in_per_mtok": 0.10, "out_per_mtok": 0.50, "source": "openrouter.ai/api/v1/models, pricing.prompt 0.0000001 and pricing.completion 0.0000005 per token, read 2026-11-14 (rises above 272000 prompt tokens, not modeled)"}
+    "openrouter/openai/gpt-6-luna": {"vendor": "openrouter", "in_per_mtok": 0.10, "out_per_mtok": 0.50, "source": "openrouter.ai/api/v1/models, pricing.prompt 0.0000001 and pricing.completion 0.0000005 per token, read 2026-11-14 (rises above 272000 prompt tokens, not modeled)"},
+    "groq/openai/gpt-oss-120b": {"vendor": "openai", "base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "wire_id": "openai/gpt-oss-120b", "in_per_mtok": 0, "out_per_mtok": 0, "source": "Groq free tier, price 0 (paid list price is $0.15 in and $0.60 out per Mtok); id from console.groq.com/docs/models, read 2026-11-26"},
+    "groq/qwen/qwen3.8-27b": {"vendor": "openai", "base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "wire_id": "qwen/qwen3.8-27b", "in_per_mtok": 0, "out_per_mtok": 0, "source": "Groq free tier, price 0; id from console.groq.com/docs/models where it is listed as a Preview model (may be discontinued), read 2026-11-26"}
   },
   "gemini_default": {"thinking_budget": 0, "note": "Explicit thinking setting for Gemini models without an entry. Whether the student model accepts budget 0 is unverified."}
 }
