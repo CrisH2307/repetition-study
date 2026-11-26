@@ -32,3 +32,15 @@ test('a turn sent to a sleeping host waits for /healthz, then is sent once more'
   expect(got).toEqual(['Why?'])
   vi.unstubAllGlobals()
 })
+
+test('a turn sends the text once, not as both transcript and latex', async () => {
+  const { sendTurn } = await import('./api')
+  const bodies: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_u: string, init: RequestInit) => {
+    bodies.push(String(init.body))
+    return new Response('event: done\ndata: {}\n\n')
+  }))
+  await sendTurn('s', 'x = $y$', () => {})
+  expect(JSON.parse(bodies[0])).toEqual({ transcript: 'x = $y$', latex: '' })
+  vi.unstubAllGlobals()
+})

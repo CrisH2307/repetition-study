@@ -125,7 +125,7 @@ const waking = (r: Response | null) => !r || (r.status >= 502 && r.status <= 504
 
 export async function sendTurn(id: string, transcript: string, onEvent: (e: SSEEvent) => void, onWaking = () => {}) {
   const post = () => fetch(`/v1/teach/sessions/${id}/turns`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript, latex: transcript }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript, latex: '' }),
   }).catch(() => null)
   let r = await post()
   // A sleeping host never saw the turn, so one resend after it wakes is safe.
