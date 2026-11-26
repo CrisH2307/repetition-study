@@ -13,6 +13,9 @@ import (
 // Unverified choice, the prompt says only "a long run of words".
 const hintRun = 5
 
+// minStudentWords is the fewest words a student_text needs to count.
+const minStudentWords = 3
+
 // Drop records one thing code removed from the model output.
 type Drop struct {
 	ClaimID string // empty when the result had no claim id
@@ -66,20 +69,11 @@ func hintLeaks(hint string, sources map[string]string) bool {
 	return false
 }
 
-func approved(s domain.Source) bool {
-	switch s.Kind {
-	case domain.SourceCourse:
-		return true
-	case domain.SourceAllowlist:
-		return s.ReviewedBy != "" && s.ReviewedAt != nil
-	}
-	return false
-}
-
+// approvedSources keeps course sources only. The outside allowlist is dropped.
 func approvedSources(in []domain.Source) map[string]string {
 	m := map[string]string{}
 	for _, s := range in {
-		if approved(s) {
+		if s.Kind == domain.SourceCourse {
 			m[s.ID] = s.Text
 		}
 	}
@@ -95,8 +89,9 @@ func validLabel(l domain.ClaimLabel) bool {
 }
 
 // enforce applies every code rule to the model output. It never adds a
-// correction, it only removes what cannot be proven.
-func enforce(concept domain.Concept, sources map[string]string, raw []domain.ClaimResult, allowAbsent bool) Outcome {
+// correction, it only removes what cannot be proven. said is the student's own
+// words after cite.Normalize.
+func enforce(concept domain.Concept, sources map[string]string, said string, raw []domain.ClaimResult, allowAbsent bool) Outcome {
 	var out Outcome
 	known := map[string]bool{}
 	for _, c := range concept.Claims {
@@ -117,6 +112,20 @@ func enforce(concept domain.Concept, sources map[string]string, raw []domain.Cla
 		}
 		if r.Label == domain.LabelAbsent && !allowAbsent {
 			drop(r, "absent is not allowed during a session")
+			continue
+		}
+		// The model may only credit or fault a sentence the student wrote. An
+		// invented or reworded student_text removes the whole result, so the
+		// idea falls back to absent at Finish.
+		// A text under minStudentWords proves nothing ("is" is in every
+		// explanation), the same spirit as cite rejecting one-word quotes.
+		// ponytail: plain substring plus a word floor, so a bare one-token
+		// formula ("E=mc^2") earns no result, and a sentence holding a
+		// neutralised fence tag ("&lt;transcript") fails. Upgrade to
+		// whole-sentence matching if the gate shows either one hurting.
+		st := cite.Normalize(r.StudentText)
+		if len(strings.Fields(st)) < minStudentWords || !strings.Contains(said, st) {
+			drop(r, "student_text is too short or not in the student's own words, result removed")
 			continue
 		}
 		if r.ClaimID != nil && !known[*r.ClaimID] {
