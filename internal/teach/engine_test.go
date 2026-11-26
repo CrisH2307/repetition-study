@@ -386,3 +386,57 @@ func TestFinishKeepsCitationAcrossLineBreak(t *testing.T) {
 		t.Fatalf("verified citation was dropped at Finish: %+v", r)
 	}
 }
+
+// A deploy or sleep restarts the API. A new Engine on the same store must pick
+// up an open session: the student still sees every earlier taught claim and
+// Finish checks all turns and schedules once.
+func TestSessionSurvivesRestart(t *testing.T) {
+	st, _, _ := fixtures()
+	sch := &countSched{Scheduler: &fakes.Scheduler{}}
+	llm := &fakes.LLM{}
+	ok := checkFn(func(_ context.Context, in domain.CheckInput) ([]domain.ClaimResult, error) {
+		if len(in.Taught) != 2 || !strings.Contains(in.Transcript, "first idea") || !strings.Contains(in.Transcript, "second idea") {
+			t.Errorf("check input lost turns: %+v", in)
+		}
+		if in.LaTeX != `x^2` {
+			t.Errorf("latex = %q", in.LaTeX)
+		}
+		return nil, nil
+	})
+	ctx := context.Background()
+	e1 := New(st, llm, ok, sch, Options{})
+	s := must(e1.Start(ctx, conceptID))
+	drain(t, must(e1.Turn(ctx, s.ID, "first idea", `x^2`)))
+
+	e2 := New(st, llm, ok, sch, Options{}) // restart: nothing in memory
+	drain(t, must(e2.Turn(ctx, s.ID, "second idea", "")))
+	last := llm.Requests[len(llm.Requests)-1].Messages[0].Content
+	if !strings.Contains(last, "first idea") || !strings.Contains(last, "second idea") {
+		t.Fatalf("student lost earlier turns after restart:\n%s", last)
+	}
+	if got := st.Taught[s.ID]; len(got) != 2 || got[1].TurnNo != 2 {
+		t.Fatalf("turn numbers after restart: %+v", got)
+	}
+	r, err := e2.Finish(ctx, s.ID)
+	if err != nil || r.Status != domain.ReportChecked {
+		t.Fatalf("finish after restart: %+v %v", r, err)
+	}
+	if n := sch.calls.Load(); n != 1 {
+		t.Fatalf("scheduler calls = %d, want 1", n)
+	}
+
+	// After a checked Finish, a restarted engine refuses new turns and never re-checks.
+	e3 := New(st, llm, checkFn(func(context.Context, domain.CheckInput) ([]domain.ClaimResult, error) {
+		t.Error("checker ran again on a finished session")
+		return nil, nil
+	}), sch, Options{})
+	if _, err := e3.Turn(ctx, s.ID, "more", ""); err == nil || !strings.Contains(err.Error(), "already finished") {
+		t.Fatalf("turn on finished session: %v", err)
+	}
+	if _, err := e3.Finish(ctx, s.ID); err == nil || !strings.Contains(err.Error(), "already finished") {
+		t.Fatalf("finish on finished session: %v", err)
+	}
+	if _, err := e3.Turn(ctx, "nope", "x", ""); err == nil || !strings.Contains(err.Error(), "unknown session") {
+		t.Fatalf("unknown id: %v", err)
+	}
+}

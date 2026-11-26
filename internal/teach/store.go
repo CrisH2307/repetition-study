@@ -25,6 +25,26 @@ type Store interface {
 	FinishSession(ctx context.Context, sessionID string) error
 }
 
+// SessionLoader is optional on a Store (Store must keep domain.TeachStore's
+// method set). With it the engine rebuilds a session it does not hold in
+// memory, after an API restart, from what the store saved.
+type SessionLoader interface {
+	// LoadSession returns the session's concept, whether it is finished, and
+	// its turns in order. An unknown id returns an error.
+	LoadSession(ctx context.Context, sessionID string) (SavedSession, error)
+}
+
+type SavedSession struct {
+	ConceptID string
+	Finished  bool
+	Turns     []SavedTurn
+}
+
+type SavedTurn struct {
+	Claim             domain.TaughtClaim
+	Transcript, LaTeX string
+}
+
 // MemStore is an in-memory Store. IDs are sess-N and taught-N.
 type MemStore struct {
 	mu       sync.Mutex
@@ -37,6 +57,7 @@ type MemStore struct {
 	Assistant map[string]map[int]string
 	Results   map[string][]domain.ClaimResult
 	Finished  map[string]bool
+	text      map[string][][2]string // transcript and latex per turn
 }
 
 func NewMemStore(sources []domain.Source, concepts ...domain.Concept) *MemStore {
@@ -44,6 +65,7 @@ func NewMemStore(sources []domain.Source, concepts ...domain.Concept) *MemStore 
 		concepts: map[string]domain.Concept{}, sources: sources,
 		Sessions: map[string]domain.TeachSession{}, Taught: map[string][]domain.TaughtClaim{},
 		Assistant: map[string]map[int]string{}, Results: map[string][]domain.ClaimResult{}, Finished: map[string]bool{},
+		text: map[string][][2]string{},
 	}
 	for _, c := range concepts {
 		m.concepts[c.ID] = c
@@ -68,13 +90,28 @@ func (m *MemStore) StartSession(_ context.Context, conceptID string) (domain.Tea
 	return s, nil
 }
 
-func (m *MemStore) SaveTurn(_ context.Context, t domain.TaughtClaim, _, _ string) (domain.TaughtClaim, error) {
+func (m *MemStore) SaveTurn(_ context.Context, t domain.TaughtClaim, transcript, latex string) (domain.TaughtClaim, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.n++
 	t.ID = fmt.Sprintf("taught-%d", m.n)
 	m.Taught[t.SessionID] = append(m.Taught[t.SessionID], t)
+	m.text[t.SessionID] = append(m.text[t.SessionID], [2]string{transcript, latex})
 	return t, nil
+}
+
+func (m *MemStore) LoadSession(_ context.Context, sid string) (SavedSession, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.Sessions[sid]
+	if !ok {
+		return SavedSession{}, fmt.Errorf("teach: unknown session %q", sid)
+	}
+	out := SavedSession{ConceptID: s.ConceptID, Finished: m.Finished[sid]}
+	for i, t := range m.Taught[sid] {
+		out.Turns = append(out.Turns, SavedTurn{Claim: t, Transcript: m.text[sid][i][0], LaTeX: m.text[sid][i][1]})
+	}
+	return out, nil
 }
 
 func (m *MemStore) SetAssistantText(_ context.Context, sid string, turnNo int, text string) error {

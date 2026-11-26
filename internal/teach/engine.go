@@ -33,7 +33,7 @@ type Engine struct {
 	opt     Options
 
 	mu       sync.Mutex
-	sessions map[string]*sess // ponytail: in memory, lost on restart. Persist if sessions must survive a deploy.
+	sessions map[string]*sess // a cache: a miss is rebuilt from the store (see load)
 }
 
 func New(store Store, student domain.LLM, checker domain.Checker, sched domain.SessionScheduler, opt Options) *Engine {
@@ -61,6 +61,7 @@ type sess struct {
 	latex      []string
 	used       map[string]bool
 	report     *domain.Report // latest Finish result; only a checked one is final
+	restored   bool           // finished before a restart: its report is not in memory
 }
 
 func (e *Engine) Start(ctx context.Context, conceptID string) (domain.TeachSession, error) {
@@ -78,13 +79,52 @@ func (e *Engine) Start(ctx context.Context, conceptID string) (domain.TeachSessi
 	return ts, nil
 }
 
-func (e *Engine) get(id string) (*sess, error) {
+func (e *Engine) get(ctx context.Context, id string) (*sess, error) {
+	e.mu.Lock()
+	s, ok := e.sessions[id]
+	e.mu.Unlock()
+	if ok {
+		return s, nil
+	}
+	s, err := e.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	s, ok := e.sessions[id]
+	if old, ok := e.sessions[id]; ok { // another request rebuilt it first
+		return old, nil
+	}
+	e.sessions[id] = s
+	return s, nil
+}
+
+// load rebuilds a session from the store after a restart. Probes need no
+// replay: per-turn probes never use checker results (D5), so used stays empty.
+// A finished session comes back closed with no report: Finish refuses it
+// rather than check again, so labels and the schedule never change twice.
+// An unchecked Finish leaves the session active, so it can still be retried.
+func (e *Engine) load(ctx context.Context, id string) (*sess, error) {
+	l, ok := e.store.(SessionLoader)
 	if !ok {
 		return nil, fmt.Errorf("teach: unknown session %q", id)
 	}
+	saved, err := l.LoadSession(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("teach: load session %q: %w", id, err) // not-found errors keep their type, so the API still answers 404
+	}
+	c, srcs, err := e.store.LoadConcept(ctx, saved.ConceptID)
+	if err != nil {
+		return nil, err
+	}
+	s := &sess{id: id, concept: c, sources: srcs, used: map[string]bool{}, closed: saved.Finished, restored: saved.Finished}
+	for _, t := range saved.Turns {
+		s.turnNo = max(s.turnNo, t.Claim.TurnNo)
+		s.taught = append(s.taught, t.Claim)
+		s.transcript = append(s.transcript, t.Transcript)
+		s.latex = append(s.latex, t.LaTeX)
+	}
+	e.opt.Log.Info("teach session restored from store", "session", id, "turns", len(saved.Turns), "finished", saved.Finished)
 	return s, nil
 }
 
@@ -92,7 +132,7 @@ func (e *Engine) get(id string) (*sess, error) {
 // The checker does not run per turn (DECISIONS D5): it runs once at Finish.
 func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) (<-chan domain.Delta, error) {
 	began := time.Now()
-	s, err := e.get(sessionID)
+	s, err := e.get(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +261,7 @@ func (e *Engine) check(ctx context.Context, s *sess, in domain.CheckInput) (res 
 // calls return it unchanged. The scheduler is keyed by the session id, so
 // retries write at most one review event.
 func (e *Engine) Finish(ctx context.Context, sessionID string) (domain.Report, error) {
-	s, err := e.get(sessionID)
+	s, err := e.get(ctx, sessionID)
 	if err != nil {
 		return domain.Report{}, err
 	}
@@ -231,6 +271,10 @@ func (e *Engine) Finish(ctx context.Context, sessionID string) (domain.Report, e
 	if s.report != nil && s.report.Status == domain.ReportChecked {
 		defer s.mu.Unlock()
 		return *s.report, nil
+	}
+	if s.restored {
+		s.mu.Unlock()
+		return domain.Report{}, errors.New("teach: session already finished")
 	}
 	s.closed = true
 	in := domain.CheckInput{
@@ -270,8 +314,8 @@ func (e *Engine) setReport(s *sess, r domain.Report) domain.Report {
 }
 
 // GetReport returns the latest report from Finish, checked or unchecked.
-func (e *Engine) GetReport(_ context.Context, sessionID string) (domain.Report, error) {
-	s, err := e.get(sessionID)
+func (e *Engine) GetReport(ctx context.Context, sessionID string) (domain.Report, error) {
+	s, err := e.get(ctx, sessionID)
 	if err != nil {
 		return domain.Report{}, err
 	}
