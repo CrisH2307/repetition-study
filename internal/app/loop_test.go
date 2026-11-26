@@ -20,6 +20,8 @@ import (
 	"github.com/CrisH2307/repetition-study/internal/domain"
 	"github.com/CrisH2307/repetition-study/internal/fakes"
 	"github.com/CrisH2307/repetition-study/internal/llm"
+	"github.com/CrisH2307/repetition-study/internal/planner"
+	"github.com/CrisH2307/repetition-study/internal/srs"
 	"github.com/CrisH2307/repetition-study/internal/store"
 	"github.com/CrisH2307/repetition-study/migrations"
 )
@@ -138,11 +140,15 @@ func (e *env) teachBacks() int {
 	return e.count(`SELECT count(*) FROM review_events WHERE event_type = 'teach_back' AND concept_id = $1`, fxConcept)
 }
 
-// nextWeekHours reads next week's hours for the fixture subject through the API.
+// nextWeekHours reads next week's hours for the fixture subject from the planner.
 func (e *env) nextWeekHours() float64 {
 	e.t.Helper()
-	var fp domain.FurtherPlanning
-	e.call("GET", "/v1/analytics/further-planning?week=2026-12-07", "", 200, &fp)
+	p := planner.New(e.pool, e.clock)
+	p.UserID = domain.DemoUserID
+	fp, err := p.FurtherPlanning(context.Background(), time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		e.t.Fatal(err)
+	}
 	for _, s := range fp.Subjects {
 		if s.SubjectID == fxSubject {
 			return s.NextWeekHours
@@ -272,8 +278,10 @@ func runLoop(t *testing.T, e *env) {
 		t.Error("no gap card was made")
 	}
 	e.clock.Advance(72 * time.Hour)
-	var due []domain.DueItem
-	e.call("GET", "/v1/reviews/due", "", 200, &due)
+	due, err := srs.New(e.pool, e.clock).DueWithReasons(context.Background(), e.clock.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var card *domain.Card
 	for _, it := range due {
 		if it.Card != nil && it.ConceptID == fxConcept {
@@ -303,11 +311,10 @@ func runLoop(t *testing.T, e *env) {
 		t.Errorf("repeat finish wrote %d teach_back events, want %d", got, afterOne)
 	}
 
-	// The report endpoint returns the same report.
-	var got domain.Report
-	e.call("GET", "/v1/teach/sessions/"+ts.ID+"/report", "", 200, &got)
-	if got.Schedule == nil || got.Schedule.ID != rep.Schedule.ID || got.Status != domain.ReportChecked {
-		t.Errorf("report endpoint = %+v", got)
+	// The engine returns the same stored report.
+	got, err := e.d.Teach.(domain.ReportReader).GetReport(context.Background(), ts.ID)
+	if err != nil || got.Schedule == nil || got.Schedule.ID != rep.Schedule.ID || got.Status != domain.ReportChecked {
+		t.Errorf("stored report = %+v, %v", got, err)
 	}
 }
 
@@ -369,9 +376,8 @@ func TestCheckerDownGivesUncheckedReport(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM cards WHERE concept_id = $1`, fxConcept); n != 0 {
 		t.Errorf("%d cards made from an unchecked session", n)
 	}
-	var got domain.Report
-	e.call("GET", "/v1/teach/sessions/"+ts.ID+"/report", "", 200, &got)
-	if got.Status != domain.ReportUnchecked {
-		t.Errorf("report endpoint status %q, want unchecked", got.Status)
+	got, err := e.d.Teach.(domain.ReportReader).GetReport(context.Background(), ts.ID)
+	if err != nil || got.Status != domain.ReportUnchecked {
+		t.Errorf("stored report status %q (%v), want unchecked", got.Status, err)
 	}
 }

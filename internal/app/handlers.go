@@ -21,13 +21,10 @@ import (
 	"github.com/CrisH2307/repetition-study/internal/domain"
 )
 
-// Deps is everything the handlers talk to. Reports comes from Teach when the
-// engine also implements domain.ReportReader.
+// Deps is everything the handlers talk to.
 type Deps struct {
 	Teach    domain.TeachEngine
 	Sched    domain.Scheduler
-	Due      func(ctx context.Context, now time.Time) ([]domain.DueItem, error) // optional, defaults to Sched.Due
-	Planner  domain.Planner
 	Subjects SubjectStore
 	Clock    domain.Clock
 	Log      *slog.Logger
@@ -40,8 +37,6 @@ type Deps struct {
 	Notes        domain.CourseNotes
 	Today        domain.TodayPlanner
 	Own          Owner
-	// PlannerFor returns the planner acting for one user. Optional, defaults to Planner.
-	PlannerFor func(userID string) domain.Planner
 
 	// Contract v4. Needed whenever Auth is set.
 	Feedback domain.FeedbackStore
@@ -57,8 +52,6 @@ type Deps struct {
 type Owner interface {
 	Concept(ctx context.Context, userID, conceptID string) error
 	Card(ctx context.Context, userID, cardID string) error
-	// ConceptIDs is every concept of the user's live courses.
-	ConceptIDs(ctx context.Context, userID string) (map[string]bool, error)
 }
 
 // SubjectStore is the little persistence the subjects endpoints need.
@@ -67,10 +60,7 @@ type SubjectStore interface {
 	Create(ctx context.Context, userID string, s domain.Subject) (domain.Subject, error)
 }
 
-type api struct {
-	Deps
-	reports domain.ReportReader
-}
+type api struct{ Deps }
 
 // uid is the user a request acts as.
 func (a *api) uid(r *http.Request) string {
@@ -121,22 +111,11 @@ func NewHandler(d Deps) http.Handler {
 		d.Log = slog.Default()
 	}
 	a := &api{Deps: d}
-	rr, ok := d.Teach.(domain.ReportReader)
-	if !ok {
-		panic("app: the teach engine must implement domain.ReportReader")
-	}
-	a.reports = rr
 	mux := http.NewServeMux()
 	health := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) }
-	mux.HandleFunc("GET /v1/subjects", a.listSubjects)
-	mux.HandleFunc("POST /v1/subjects", a.createSubject)
-	mux.HandleFunc("POST /v1/plan/generate", a.generatePlan)
-	mux.HandleFunc("GET /v1/analytics/further-planning", a.furtherPlanning)
 	mux.HandleFunc("POST /v1/teach/sessions", a.startSession)
 	mux.HandleFunc("POST /v1/teach/sessions/{id}/turns", a.turn)
 	mux.HandleFunc("POST /v1/teach/sessions/{id}/finish", a.finish)
-	mux.HandleFunc("GET /v1/teach/sessions/{id}/report", a.report)
-	mux.HandleFunc("GET /v1/reviews/due", a.due)
 	mux.HandleFunc("POST /v1/cards/{id}/review", a.reviewCard)
 	mux.HandleFunc("POST /v1/concepts/{id}/override", a.override)
 	if d.Auth == nil {
@@ -251,7 +230,7 @@ func (a *api) listSubjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// readSubject decodes and checks the body of POST /v1/subjects, POST /v1/courses and PATCH /v1/courses/{id}.
+// readSubject decodes and checks the body of POST /v1/courses and PATCH /v1/courses/{id}.
 func readSubject(w http.ResponseWriter, r *http.Request) (domain.Subject, bool) {
 	var in struct {
 		Name        string   `json:"name"`
@@ -304,60 +283,6 @@ func (a *api) createSubject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 201, toSubjectOut(got))
-}
-
-// ---- plan ----
-
-func (a *api) plannerFor(r *http.Request) domain.Planner {
-	if a.PlannerFor != nil {
-		return a.PlannerFor(a.uid(r))
-	}
-	return a.Planner
-}
-
-func (a *api) generatePlan(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		WeekStart string `json:"week_start"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	ws, err := parseDate(in.WeekStart)
-	if err != nil {
-		bad(w, "week_start must be YYYY-MM-DD")
-		return
-	}
-	p, err := a.plannerFor(r).Generate(r.Context(), a.uid(r), ws)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if p.Blocks == nil {
-		p.Blocks = []domain.PlanBlock{}
-	}
-	writeJSON(w, 200, p)
-}
-
-func (a *api) furtherPlanning(w http.ResponseWriter, r *http.Request) {
-	ws, err := parseDate(r.URL.Query().Get("week"))
-	if err != nil {
-		bad(w, "week must be YYYY-MM-DD")
-		return
-	}
-	fp, err := a.plannerFor(r).FurtherPlanning(r.Context(), ws)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if fp.Subjects == nil {
-		fp.Subjects = []domain.SubjectProgress{}
-	}
-	for i := range fp.Subjects {
-		if fp.Subjects[i].Concepts == nil {
-			fp.Subjects[i].Concepts = []domain.ConceptProgress{}
-		}
-	}
-	writeJSON(w, 200, fp)
 }
 
 // ---- teach ----
@@ -446,18 +371,6 @@ func (a *api) finish(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, normalize(rep))
 }
 
-func (a *api) report(w http.ResponseWriter, r *http.Request) {
-	if !a.ownsSession(w, r) {
-		return
-	}
-	rep, err := a.reports.GetReport(r.Context(), r.PathValue("id"))
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	writeJSON(w, 200, normalize(rep))
-}
-
 // normalize makes sure the results array is never null.
 func normalize(rep domain.Report) domain.Report {
 	if rep.Results == nil {
@@ -467,36 +380,6 @@ func normalize(rep domain.Report) domain.Report {
 }
 
 // ---- reviews ----
-
-func (a *api) due(w http.ResponseWriter, r *http.Request) {
-	f := a.Due
-	if f == nil {
-		f = a.Sched.Due
-	}
-	items, err := f(r.Context(), a.Clock.Now().UTC())
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if a.Auth != nil { // the scheduler is not user-aware: keep only this user's concepts
-		mine, err := a.Own.ConceptIDs(r.Context(), a.uid(r))
-		if err != nil {
-			a.fail(w, r, err)
-			return
-		}
-		kept := items[:0:0]
-		for _, it := range items {
-			if mine[it.ConceptID] {
-				kept = append(kept, it)
-			}
-		}
-		items = kept
-	}
-	if items == nil {
-		items = []domain.DueItem{}
-	}
-	writeJSON(w, 200, items)
-}
 
 func (a *api) reviewCard(w http.ResponseWriter, r *http.Request) {
 	if a.Auth != nil && !a.owns(w, r, a.Own.Card) {

@@ -104,10 +104,9 @@ func TestOtherFakesRun(t *testing.T) {
 	if len(res) != 1 || *res[0].ClaimID != "a" {
 		t.Fatalf("checker: %+v", res)
 	}
-	p, _ := Planner{}.Generate(ctx, domain.DemoUserID, Epoch)
 	d, _ := Digester{}.Today(ctx, Epoch)
-	if len(p.Blocks) != 1 || len(d.Items) != 1 {
-		t.Fatalf("planner/digester: %+v %+v", p, d)
+	if len(d.Items) != 1 {
+		t.Fatalf("digester: %+v", d)
 	}
 }
 

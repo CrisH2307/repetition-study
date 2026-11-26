@@ -144,7 +144,6 @@ func TestIsolation(t *testing.T) {
 		{"POST", "/v1/teach/sessions", fmt.Sprintf(`{"concept_id":%q}`, bc.ConceptID)},
 		{"POST", sess + "/turns", `{"transcript":"hello"}`},
 		{"POST", sess + "/finish", ""},
-		{"GET", sess + "/report", ""},
 		{"POST", sess + "/self-grades", fmt.Sprintf(`{"grades":[{"claim_id":%q,"rating":"right"}]}`, bc.ClaimID)},
 		{"POST", sess + "/disputes", `{"note":"mine"}`},
 		{"POST", "/v1/cards/" + bCard + "/review", `{"grade":"good"}`},
@@ -171,17 +170,8 @@ func TestIsolation(t *testing.T) {
 	// Lists show only the caller's rows.
 	var cs []domain.Subject
 	a.call("GET", "/v1/courses", "", 200, &cs)
-	var subs []domain.Subject
-	a.call("GET", "/v1/subjects", "", 200, &subs)
-	if len(cs) != 1 || cs[0].ID != ac.ID || len(subs) != 1 || subs[0].ID != ac.ID {
-		t.Errorf("Ana sees %+v and %+v, want only her own course", cs, subs)
-	}
-	var due []domain.DueItem
-	a.call("GET", "/v1/reviews/due", "", 200, &due)
-	for _, d := range due {
-		if d.ConceptID == bc.ConceptID {
-			t.Errorf("Ana's due list has Bo's concept")
-		}
+	if len(cs) != 1 || cs[0].ID != ac.ID {
+		t.Errorf("Ana sees %+v, want only her own course", cs)
 	}
 	var today domain.Today
 	a.call("GET", "/v1/today", "", 200, &today)
