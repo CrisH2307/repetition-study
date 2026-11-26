@@ -36,6 +36,12 @@ export interface PackImport { subject_id: string; concepts_added: number; claims
 
 export const SIGNED_OUT = 'signed-out'
 
+/** status 0 means the request never reached the server. */
+export class HttpError extends Error { constructor(public status: number, message: string) { super(message) } }
+
+/** True when trying again later may work: no answer, or the host is still waking up. */
+export const mayWake = (e: unknown) => e instanceof HttpError && (e.status === 0 || e.status >= 502)
+
 /** One fetch helper: plain-words errors from the server, 401 means signed out. */
 export async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const init: RequestInit = { method }
@@ -44,11 +50,16 @@ export async function call<T>(url: string, method = 'GET', body?: unknown): Prom
     init.headers = { 'Content-Type': 'application/json' }
     init.body = JSON.stringify(body ?? {})
   }
-  const r = await fetch(url, init)
+  let r: Response
+  try { r = await fetch(url, init) } catch {
+    throw new HttpError(0, 'We could not reach the server. Please check your connection and try again.')
+  }
   if (r.status === 401) window.dispatchEvent(new Event(SIGNED_OUT))
   if (!r.ok) {
     const msg = await r.json().then((b) => b?.error, () => '')
-    throw new Error(msg || 'The server said no. Please try again in a moment.')
+    throw new HttpError(r.status, msg || (r.status >= 502 && r.status <= 504
+      ? 'The server is starting up. Please try again in a minute.'
+      : 'Something went wrong on our side. Please try again in a moment.'))
   }
   return r.status === 204 ? (undefined as T) : r.json()
 }
