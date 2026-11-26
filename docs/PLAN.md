@@ -1,6 +1,6 @@
 # Plan
 
-This replaces the hackathon plan of 2026-11-09. Why: `docs/archive/strategy-review-fable.md` (called "the review") found the checker was never run on a real model, and Cris and Dino approved its recommendations. Decisions are in `docs/DECISIONS.md`. Rules for agents are in `CLAUDE.md`. How to run agents and which model to use is in `docs/CLAUDE-CODE-SETUP.md`. Testing for Dino is in `docs/TESTING.md`.
+This replaces the hackathon plan of 2026-11-09. Why: `docs/improved/strategy-review-fable.md` (called "the review") found the checker was never run on a real model, and Cris and Dino approved its recommendations. Decisions are in `docs/DECISIONS.md`. Rules for agents are in `CLAUDE.md`. How to run agents and which model to use is in `docs/CLAUDE-CODE-SETUP.md`. Testing for Dino is in `docs/TESTING.md`.
 
 ## What we are building
 
