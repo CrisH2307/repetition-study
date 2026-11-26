@@ -22,6 +22,7 @@ Checked against the code on branch `chore/load-security` on 2026-11-16. Each lin
 | 16 | Browser security headers | pass | Fixed in P3-HARDEN. Every API reply sets `X-Content-Type-Options: nosniff`, a strict CSP, `Cache-Control: no-store`, `Referrer-Policy`, and HSTS when the cookie is Secure. Test `TestHardenHeaders` |
 | 17 | Student text as data | pass | Rule in `CLAUDE.md`; covered by the injection tests (D24). Not re-tested here. |
 | 18 | Logs | unverified | A search found no code logging tokens. Render's own request logs may hold URLs; invite tokens sit after `#` so they are not in URLs (D29). |
+| 19 | Supabase Data API | gap until Cris checks | Supabase Data API: off (Cris switches it off in the dashboard). Not checkable from this repo. `docs/DEPLOY.md` "Supabase settings" has the steps. |
 
 ## Load result for G3 (local, fake model)
 

@@ -13,11 +13,25 @@ Nothing here costs money. Never paste secrets into git. You do every account ste
 - **Files vanish.** Render wipes the disk on restart. The app keeps nothing on disk that must survive (PDF reading uses a temporary folder it deletes).
 - **Sign-in limit.** Render's docs do not say which header holds a visitor's address (unverified), so the API trusts none. The "edge" sign-in cap (`RATE_SIGNIN_EDGE_PER_MIN`, 120) now counts everyone together.
 
+- **Database pause.** Supabase's free plan pauses a project after 7 days with little database activity (Supabase's free-plan page). Until the keep-alive check ships (issue #177), a quiet week can pause it. Once `/healthz` touches the database, that check keeps it awake. If the app says it cannot reach the database, check whether Supabase paused the project and restore it there.
+- **Restore window.** Supabase's docs say a paused project can be restored for 90 days or 1 year. Sources conflict (unverified). Check the dashboard.
+- **Slow first wake.** Vercel waits up to 120 seconds for the API's first reply. A cold wake (about a minute) therefore makes the student wait instead of failing.
+- **Backups.** Free-plan backups may not be downloadable (unverified). Keep using `deploy/backup.sh` from your laptop. Never upload dumps to GitHub, not even as build artifacts.
+
 ## What is and is not verified
 
 Checked in Vercel's docs (2026-11-16): a rewrite to an outside URL keeps the browser address and acts as a reverse proxy.
 **Not stated in the docs, so unverified:** whether cookies (`Set-Cookie`) and POST bodies pass through, whether live streams (SSE) are streamed or buffered, any proxy time limit, and whether the catch-all rule leaves real files alone. If live streams do not work through Vercel, the study chat will look stuck. Test step E. If it fails, tell Cris.
 Checked in Render's docs (2026-11-22): free plans cannot use a pre-deploy command, have no shell, and have a wiped disk; free services sleep after 15 minutes and wake in about a minute; `render.yaml` fields `runtime`, `plan`, `healthCheckPath`, `dockerfilePath` exist. **Unverified:** the `sync: false` secret syntax (read from a summary), which regions free allows, and the client address header.
+
+## Supabase settings (do this first)
+
+Why: Supabase's Data API can show your app's tables to anyone holding the project's public key. The app connects to Postgres directly, so it does not need the Data API.
+
+1. Open your project in the Supabase dashboard. Click **Settings**, then **Data API**.
+2. Switch off the Data API. (The switch may be named "Enable Data API". Name unverified.)
+3. Open **Security Advisor** from the dashboard menu (location unverified). Read every item.
+4. Pass: the Data API is off and Security Advisor shows no error about exposed tables. If an error is still there, copy its wording to Cris and stop. Never paste keys into a message.
 
 ## A. Cut-over order
 
@@ -30,7 +44,11 @@ Checked in Render's docs (2026-11-22): free plans cannot use a pre-deploy comman
 ## B. API on Render (free)
 
 1. Create a Render account yourself. Choose New, Blueprint, pick `CrisH2307/repetition-study`, branch `qa`. It reads `render.yaml`.
-2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL` (the Supabase address), `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`. `COOKIE_SECURE` is already `true`.
+2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL`, `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`, `DB_MAX_CONNS`. `COOKIE_SECURE` is already `true`.
+   - `DATABASE_URL` is the Supabase **session pooler** address: port **5432**, IPv4, ending in `?sslmode=require`. Copy it from the Connect button in Supabase (button name unverified).
+   - Why not the direct address: on the free plan it is IPv6 only (Supabase docs), and Render may not reach it.
+   - Why not port **6543** (transaction mode): it breaks the start-up migration lock and pgx prepared statements.
+   - `DB_MAX_CONNS`: use `5`. Supabase's pooler client limit is unverified. Read it in the Supabase dashboard and keep this number below it.
 3. The service name must be `repetition-study`, because `vercel.json` points at `https://repetition-study.onrender.com`. If Render gives another name, change both rewrites in `vercel.json` to match (and `cmd/loadtest/main_test.go`).
 4. Tables: free Render cannot run a pre-deploy command, so the image runs `migrate` each time it starts, then the API. It is safe to repeat (it skips finished migrations and takes a lock). If it fails, the service does not start and the Render log shows why.
 5. Check: `https://repetition-study.onrender.com/healthz` answers ok (the first try may take a minute).
