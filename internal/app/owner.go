@@ -58,7 +58,26 @@ func (u userTeach) LoadConcept(ctx context.Context, id string) (domain.Concept, 
 	if err != nil {
 		return domain.Concept{}, nil, err
 	}
-	return c, srcs, nil
+	return c, scopeSources(c.Claims, srcs), nil
+}
+
+// scopeSources keeps only the sources the topic's key ideas cite, so the
+// checker prompt does not carry the whole course (finding S1). A key idea with
+// no source id adds nothing, and the checker cannot cite a source it never saw.
+func scopeSources(claims []domain.Claim, srcs []domain.Source) []domain.Source {
+	cited := map[string]bool{}
+	for _, cl := range claims {
+		if cl.SourceID != "" {
+			cited[cl.SourceID] = true
+		}
+	}
+	var out []domain.Source
+	for _, s := range srcs {
+		if cited[s.ID] {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // spendRec copies model spend from the in-memory meter into the ledger, so
