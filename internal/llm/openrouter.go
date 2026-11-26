@@ -88,7 +88,7 @@ func (o *OpenRouter) body(req domain.LLMRequest, max int64) (map[string]any, str
 		msgs = append(msgs, map[string]string{"role": role, "content": m.Content})
 	}
 	wire := strings.TrimPrefix(model, OpenRouterPrefix)
-	if o.WireID != "" && req.Model == "" {
+	if o.WireID != "" && (req.Model == "" || req.Model == o.Model) {
 		wire = o.WireID
 	}
 	body := map[string]any{"model": wire, "messages": msgs, "max_tokens": max}

@@ -289,7 +289,10 @@ func TestOpenAIVendorPlainChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out struct{}
-	if err := l.JSON(context.Background(), orReq, &out); err != nil {
+	// The checker sets req.Model to the client's own id; wire_id must still win.
+	req := orReq
+	req.Model = id
+	if err := l.JSON(context.Background(), req, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(body, "reasoning") || !strings.Contains(body, `"model":"openai/gpt-oss-120b"`) ||
