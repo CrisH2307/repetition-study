@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,24 +60,73 @@ func (u userTeach) LoadConcept(ctx context.Context, id string) (domain.Concept, 
 	if err != nil {
 		return domain.Concept{}, nil, err
 	}
-	return c, scopeSources(c.Claims, srcs), nil
+	blocks, err := u.Store.ReadyBlocks(ctx, user, c.SubjectID)
+	if err != nil {
+		slog.Warn("checker sources not cut to pages", "err", err)
+		blocks = nil // every cited source stays whole
+	}
+	return c, scopeSources(c.Claims, srcs, blocks), nil
 }
 
 // scopeSources keeps only the sources the topic's key ideas cite, so the
-// checker prompt does not carry the whole course (finding S1). A key idea with
-// no source id adds nothing, and the checker cannot cite a source it never saw.
-func scopeSources(claims []domain.Claim, srcs []domain.Source) []domain.Source {
-	cited := map[string]bool{}
+// checker prompt does not carry the whole course (finding S1). Each kept
+// upload source is cut to the pages its key ideas anchor on, plus one page on
+// each side. The source id stays and the text is exactly what the checker is
+// shown, so cite verifies quotes against the same text. When a source cannot
+// be cut (a key idea with no anchor, an anchor block not found, no block data)
+// the whole source is kept and the reason is logged: a topic with key ideas
+// never gets zero sources because of the cut.
+func scopeSources(claims []domain.Claim, srcs []domain.Source, blocks []domain.SourceBlock) []domain.Source {
+	byID := map[string]domain.SourceBlock{}
+	for _, b := range blocks {
+		byID[b.ID] = b
+	}
+	pages := map[string]map[int]bool{} // cited source id -> kept page numbers
+	whole := map[string]string{}       // cited source id -> why it stays whole
 	for _, cl := range claims {
-		if cl.SourceID != "" {
-			cited[cl.SourceID] = true
+		if cl.SourceID == "" {
+			continue
+		}
+		if pages[cl.SourceID] == nil {
+			pages[cl.SourceID] = map[int]bool{}
+		}
+		if cl.Anchor == nil {
+			whole[cl.SourceID] = "key idea has no anchor"
+			continue
+		}
+		b, ok := byID[cl.Anchor.BlockID]
+		if !ok || b.SourceID != cl.SourceID || b.Page == nil {
+			whole[cl.SourceID] = "anchor page not found"
+			continue
+		}
+		for p := *b.Page - 1; p <= *b.Page+1; p++ {
+			pages[cl.SourceID][p] = true
 		}
 	}
 	var out []domain.Source
 	for _, s := range srcs {
-		if cited[s.ID] {
-			out = append(out, s)
+		keep, cited := pages[s.ID]
+		if !cited {
+			continue
 		}
+		if why, w := whole[s.ID]; w {
+			slog.Warn("checker source kept whole", "source", s.ID, "why", why)
+			out = append(out, s)
+			continue
+		}
+		var parts []string
+		for _, b := range blocks {
+			if b.SourceID == s.ID && b.Page != nil && keep[*b.Page] {
+				parts = append(parts, b.TextMD)
+			}
+		}
+		if len(parts) == 0 {
+			slog.Warn("checker source kept whole", "source", s.ID, "why", "no block text for kept pages")
+			out = append(out, s)
+			continue
+		}
+		s.Text = strings.Join(parts, "\n\n")
+		out = append(out, s)
 	}
 	return out
 }
