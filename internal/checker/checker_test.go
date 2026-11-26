@@ -28,8 +28,6 @@ func fixture() domain.CheckInput {
 	}
 }
 
-func str(s string) *string { return &s }
-
 // run feeds results through a Checker backed by the fake LLM.
 func run(t *testing.T, in domain.CheckInput, allowAbsent bool, results ...map[string]any) (Outcome, *fakes.LLM, string) {
 	t.Helper()
