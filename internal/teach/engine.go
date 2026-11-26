@@ -164,7 +164,7 @@ func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) 
 	sc := StudentContext{
 		ConceptName: s.concept.Name,
 		// No checker output per turn: code's generic probes until the Phase 1 matcher.
-		Probe: pickProbe(s.concept.Name, n, nil, s.used, s.sources, s.concept.Claims),
+		Probe: pickProbe(n, nil, s.used, s.sources, s.concept.Claims),
 	}
 	for _, t := range s.taught {
 		sc.Taught = append(sc.Taught, t.StudentText)
@@ -185,51 +185,49 @@ func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) 
 	return out, nil
 }
 
-// forward caps the reply at 2 sentences, logs time to first token and saves
-// the reply text.
+// forward holds the reply, caps it at 2 sentences and sends it only if it is
+// a question. Any other reply (an answer, a correction, nothing) is replaced
+// by code's own question, so the student rule does not depend on the model
+// obeying. The text goes out as one token event and is saved.
 func (e *Engine) forward(ctx context.Context, cancel context.CancelFunc, s *sess, n int, began time.Time, up <-chan domain.Delta, out chan<- domain.Delta) {
 	defer close(out)
 	defer cancel()
 	sc := sentenceCap{max: 2}
 	var reply strings.Builder
-	var ttft time.Duration
-	send := func(d domain.Delta) bool {
-		select {
-		case out <- d:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
-loop:
+	var streamErr error
 	for d := range up {
 		if d.Err != nil {
-			e.opt.Log.Warn("student stream failed", "session", s.id, "turn", n, "err", d.Err)
-			send(domain.Delta{Err: d.Err})
+			streamErr = d.Err
 			break
 		}
-		t := sc.Feed(d.Text)
-		if t != "" {
-			if ttft == 0 {
-				ttft = time.Since(began)
-				e.opt.Log.Info("student ttft", "session", s.id, "turn", n, "ttft_ms", ttft.Milliseconds())
-			}
-			reply.WriteString(t)
-			if !send(domain.Delta{Text: t}) {
-				break
-			}
+		if reply.Len() == 0 && d.Text != "" {
+			e.opt.Log.Info("student ttft", "session", s.id, "turn", n, "ttft_ms", time.Since(began).Milliseconds())
 		}
+		reply.WriteString(sc.Feed(d.Text))
 		if sc.stopped {
 			cancel()
-			break loop
+			break
 		}
 	}
 	go func() { // drain so the producer never blocks
 		for range up {
 		}
 	}()
-	if reply.Len() > 0 {
-		if err := e.store.SetAssistantText(context.WithoutCancel(ctx), s.id, n, strings.TrimSpace(reply.String())); err != nil {
+	d := domain.Delta{Text: strings.TrimSpace(reply.String())}
+	switch {
+	case streamErr != nil:
+		e.opt.Log.Warn("student stream failed", "session", s.id, "turn", n, "err", streamErr)
+		d = domain.Delta{Err: streamErr}
+	case !isQuestion(d.Text):
+		e.opt.Log.Warn("student reply was not a question, sent code's question", "session", s.id, "turn", n, "reply_runes", len([]rune(d.Text)))
+		d.Text = genericQuestion(n)
+	}
+	select {
+	case out <- d:
+	case <-ctx.Done():
+	}
+	if d.Err == nil {
+		if err := e.store.SetAssistantText(context.WithoutCancel(ctx), s.id, n, d.Text); err != nil {
 			e.opt.Log.Warn("save assistant text failed", "session", s.id, "turn", n, "err", err)
 		}
 	}
