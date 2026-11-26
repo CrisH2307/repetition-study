@@ -51,6 +51,9 @@ type Deps struct {
 
 	// Contract v5. Optional: nil leaves the share routes unserved.
 	Sharing domain.Sharing
+
+	// Ping checks the database for /healthz. Nil means no database to check (tests, Phase 0).
+	Ping func(ctx context.Context) error
 }
 
 // Owner answers "is this Phase 0 id the user's?" with domain.ErrNotFound for no.
@@ -127,7 +130,18 @@ func NewHandler(d Deps) http.Handler {
 	}
 	a.reports = rr
 	mux := http.NewServeMux()
-	health := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) }
+	health := func(w http.ResponseWriter, r *http.Request) {
+		if d.Ping != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := d.Ping(ctx); err != nil {
+				d.Log.Warn("healthz: database unreachable", "err", err)
+				writeJSON(w, 503, map[string]string{"status": "database unreachable"})
+				return
+			}
+		}
+		writeJSON(w, 200, map[string]string{"status": "ok"})
+	}
 	mux.HandleFunc("GET /v1/subjects", a.listSubjects)
 	mux.HandleFunc("POST /v1/subjects", a.createSubject)
 	mux.HandleFunc("POST /v1/plan/generate", a.generatePlan)
