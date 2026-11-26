@@ -41,7 +41,7 @@ func list(s string) []string {
 func run(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("evalcheck", flag.ContinueOnError)
 	var models string
-	fs.StringVar(&models, "models", "", "checker models to test, comma separated: gemini-*, claude-* or fake")
+	fs.StringVar(&models, "models", "", "checker models to test, comma separated: gemini-*, claude-*, openrouter/*, groq/* or fake")
 	fs.StringVar(&models, "model", "", "same as --models")
 	student := fs.String("student-model", os.Getenv("STUDENT_MODEL"), "AI student model for the leak suite (default $STUDENT_MODEL)")
 	suites := fs.String("suites", strings.Join(suiteOrder, ","), "suites to run, comma separated")

@@ -44,7 +44,7 @@ Why: Supabase's Data API can show your app's tables to anyone holding the projec
 ## B. API on Render (free)
 
 1. Create a Render account yourself. Choose New, Blueprint, pick `CrisH2307/repetition-study`, branch `qa`. It reads `render.yaml`.
-2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL`, `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`, `DB_MAX_CONNS`. `COOKIE_SECURE` is already `true`.
+2. Render asks for the secrets (they are named in `render.yaml`, values never in git): `DATABASE_URL`, `APP_URL` (your Vercel address), `OPENROUTER_API_KEY`, `GROQ_API_KEY` (only for a `groq/...` model), `STUDENT_MODEL`, `CHECKER_MODEL`, `MONTHLY_CAP_USD`, `DB_MAX_CONNS`. `COOKIE_SECURE` is already `true`.
    - `DATABASE_URL` is the Supabase **session pooler** address: port **5432**, IPv4, ending in `?sslmode=require`. Copy it from the Connect button in Supabase (button name unverified).
    - Why not the direct address: on the free plan it is IPv6 only (Supabase docs), and Render may not reach it.
    - Why not port **6543** (transaction mode): it breaks the start-up migration lock and pgx prepared statements.
