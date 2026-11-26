@@ -13,6 +13,9 @@ import (
 // Unverified choice, the prompt says only "a long run of words".
 const hintRun = 5
 
+// minStudentWords is the fewest words a student_text needs to count.
+const minStudentWords = 3
+
 // Drop records one thing code removed from the model output.
 type Drop struct {
 	ClaimID string // empty when the result had no claim id
@@ -114,11 +117,15 @@ func enforce(concept domain.Concept, sources map[string]string, said string, raw
 		// The model may only credit or fault a sentence the student wrote. An
 		// invented or reworded student_text removes the whole result, so the
 		// idea falls back to absent at Finish.
-		// ponytail: plain substring, so a one-letter student_text passes, and a
-		// sentence holding a neutralised fence tag ("&lt;transcript") fails.
-		// Upgrade to whole-sentence matching if the gate shows models gaming it.
-		if st := cite.Normalize(r.StudentText); st == "" || !strings.Contains(said, st) {
-			drop(r, "student_text is not in the student's own words, result removed")
+		// A text under minStudentWords proves nothing ("is" is in every
+		// explanation), the same spirit as cite rejecting one-word quotes.
+		// ponytail: plain substring plus a word floor, so a bare one-token
+		// formula ("E=mc^2") earns no result, and a sentence holding a
+		// neutralised fence tag ("&lt;transcript") fails. Upgrade to
+		// whole-sentence matching if the gate shows either one hurting.
+		st := cite.Normalize(r.StudentText)
+		if len(strings.Fields(st)) < minStudentWords || !strings.Contains(said, st) {
+			drop(r, "student_text is too short or not in the student's own words, result removed")
 			continue
 		}
 		if r.ClaimID != nil && !known[*r.ClaimID] {
