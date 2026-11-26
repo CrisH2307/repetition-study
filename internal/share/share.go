@@ -41,6 +41,33 @@ func (s *Service) now() time.Time {
 	return time.Now().UTC()
 }
 
+// Caps on text that arrives in a pack. Pack text later reaches model prompts,
+// so the receiver never takes more than this from a sender (S4).
+const (
+	MaxConceptName = 120
+	MaxClaimText   = 500
+)
+
+// clean drops control and invisible format characters (newlines and tabs
+// become spaces), collapses runs of spaces, trims, and cuts to max characters.
+func clean(s string, max int) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case unicode.IsSpace(r):
+			r = ' '
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			continue
+		}
+		b.WriteRune(r)
+	}
+	f := strings.Join(strings.Fields(b.String()), " ")
+	if rs := []rune(f); len(rs) > max {
+		f = strings.TrimSpace(string(rs[:max]))
+	}
+	return f
+}
+
 func hash(token string) []byte { h := sha256.Sum256([]byte(token)); return h[:] }
 
 func (s *Service) Create(ctx context.Context, userID, subjectID string, includesSources bool) (domain.NewShare, error) {
@@ -155,17 +182,26 @@ func (s *Service) Import(ctx context.Context, userID, token, subjectID string) (
 		}
 	}
 	for _, pc := range p.Concepts {
-		id, ok := have[strings.ToLower(pc.Name)]
-		if !ok {
-			c, err := s.Courses.CreateConcept(ctx, userID, subjectID, pc.Name)
-			if err != nil {
-				return out, err
+		name := clean(pc.Name, MaxConceptName)
+		id, ok := "", false
+		if name != "" {
+			if id, ok = have[strings.ToLower(name)]; !ok {
+				c, err := s.Courses.CreateConcept(ctx, userID, subjectID, name)
+				if err != nil {
+					return out, err
+				}
+				id = c.ID
+				have[strings.ToLower(name)] = id
+				out.ConceptsAdded++
 			}
-			id = c.ID
-			have[strings.ToLower(pc.Name)] = id
-			out.ConceptsAdded++
 		}
 		for _, cl := range pc.Claims {
+			cl.Text = clean(cl.Text, MaxClaimText)
+			if name == "" || cl.Text == "" {
+				// Nothing usable to anchor: report it, save nothing.
+				out.NeedsQuote = append(out.NeedsQuote, domain.NeedsQuote{ConceptID: id, Claim: cl})
+				continue
+			}
 			ok, err := s.addClaim(ctx, userID, id, cl, blocks)
 			if err != nil {
 				return out, err
