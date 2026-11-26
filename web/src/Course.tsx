@@ -235,7 +235,7 @@ function AddTopic({ course, onDone }: { course: string; onDone: () => void }) {
     try { await addConcept(course, name.trim()); setName(''); onDone() } catch (e) { setErr(msg(e)) }
   }
   return (
-    <form className="row" onSubmit={send}>
+    <form className="card row" onSubmit={send} aria-label="Add a topic">
       <label>New topic <input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <button disabled={!name.trim()}>Add topic</button>
       {err && <div className="error" role="alert">{err}</div>}

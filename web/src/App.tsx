@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SIGNED_OUT, Today, TodayItem, User, WeekPlan, getToday, getWeek, me, redeem, signOut, startSession } from './api'
+import { SIGNED_OUT, Today, TodayItem, User, WeekPlan, getToday, getWeek, mayWake, me, redeem, signOut, startSession } from './api'
 import { Session, TeachFlow } from './Teach'
 import { Course, Courses, PageCheck } from './Course'
 import { Shared } from './Share'
@@ -26,25 +26,68 @@ const route = () => location.hash.slice(2).split('/') // "#/course/abc" -> ["cou
 
 export type Start = (concept_id: string, name: string) => Promise<void>
 
-export function App() {
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** The API host sleeps when idle and can take about a minute to wake, so keep trying quietly for `ms`. */
+async function untilAwake<T>(f: () => Promise<T>, ms: number): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    try { return await f() } catch (e) { if (!mayWake(e) || Date.now() >= end) throw e }
+    await wait(3000)
+  }
+}
+
+/** Shown while the first request waits: quiet for 2 s, then says why it is slow. */
+function Waking() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 2000); return () => clearTimeout(t) }, [])
+  return (
+    <main>
+      <h1>Space Repetition</h1>
+      {slow ? (
+        <div className="card" role="status">
+          <p><strong>Waking up the server...</strong></p>
+          <p>It rests when nobody is using it, so the first visit can take about a minute. You do not need to refresh.</p>
+        </div>
+      ) : <p className="loading">Loading...</p>}
+    </main>
+  )
+}
+
+export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   const [user, setUser] = useState<User | null | 'out' | 'bad-link' | 'down' | 'deleted'>(null)
   const [path, setPath] = useState(route)
   const [session, setSession] = useState<Session | null>(null)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     const out = () => setUser('out')
     const nav = () => setPath(route())
     window.addEventListener(SIGNED_OUT, out)
     window.addEventListener('hashchange', nav)
+    return () => { window.removeEventListener(SIGNED_OUT, out); window.removeEventListener('hashchange', nav) }
+  }, [])
+  useEffect(() => {
     // cmd/invite prints <site>/invite#<token>; the hash keeps the token out of server logs
     const token = location.pathname === '/invite' ? location.hash.slice(1) : ''
     if (token) {
-      redeem(token).then(() => me()).then((u) => { history.replaceState(null, '', '/'); setUser(u) }, () => setUser('bad-link'))
-    } else me().then(setUser, () => setUser((u) => (u === 'out' ? u : 'down'))) // a 401 already said 'out'
-    return () => { window.removeEventListener(SIGNED_OUT, out); window.removeEventListener('hashchange', nav) }
-  }, [])
+      untilAwake(() => redeem(token), wakeMs).then(() => me()).then((u) => { history.replaceState(null, '', '/'); setUser(u) },
+        (e) => setUser(mayWake(e) ? 'down' : 'bad-link'))
+    } else untilAwake(me, wakeMs).then(setUser, () => setUser((u) => (u === 'out' ? u : 'down'))) // a 401 already said 'out'
+  }, [tries])
 
-  if (user === null) return <main><p className="loading">Loading...</p></main>
-  if (user === 'down') return <main><div className="error" role="alert">We could not reach the server. Please check your connection and refresh the page.</div></main>
+  if (user === null) return <Waking />
+  if (user === 'down') {
+    return (
+      <main>
+        <h1>Space Repetition</h1>
+        <div className="card" role="alert">
+          <p><strong>We could not reach the server.</strong></p>
+          <p>It may still be starting up, or your connection may be off. Your work is saved.</p>
+          <button onClick={() => { setUser(null); setTries((n) => n + 1) }}>Try again</button>
+        </div>
+      </main>
+    )
+  }
   if (user === 'out' || user === 'bad-link' || user === 'deleted') {
     return (
       <main>
@@ -103,6 +146,10 @@ export function StartButton({ id, name, start }: { id: string; name: string; sta
   )
 }
 
+function LoadError({ text, retry }: { text: string; retry: () => void }) {
+  return <div className="error" role="alert"><p>{text}</p><button className="plain" onClick={retry}>Try again</button></div>
+}
+
 function HoursBox({ rows, title }: { rows: { subject_id: string; name: string; hours_used: number; hours_budget: number; reason: string }[]; title: string }) {
   return (
     <aside className="card" aria-label={title}>
@@ -121,8 +168,9 @@ function HoursBox({ rows, title }: { rows: { subject_id: string; name: string; h
 function TodayView({ start, user }: { start: Start; user: User }) {
   const [t, setT] = useState<Today | null>(null)
   const [err, setErr] = useState('')
-  useEffect(() => { getToday().then(setT, () => setErr('We could not load today. Please check your connection and refresh the page.')) }, [])
-  if (err) return <div className="error" role="alert">{err}</div>
+  const load = () => { setErr(''); getToday().then(setT, (e) => setErr(`We could not load today. ${e.message}`)) }
+  useEffect(load, [])
+  if (err) return <LoadError text={err} retry={load} />
   if (!t) return <p className="loading">Loading...</p>
   return (
     <>
@@ -164,8 +212,9 @@ function TopicRow({ it, start }: { it: TodayItem; start: Start }) {
 function Week() {
   const [w, setW] = useState<WeekPlan | null>(null)
   const [err, setErr] = useState('')
-  useEffect(() => { getWeek(mondayOf()).then(setW, () => setErr('We could not load this week. Please refresh the page.')) }, [])
-  if (err) return <div className="error" role="alert">{err}</div>
+  const load = () => { setErr(''); getWeek(mondayOf()).then(setW, (e) => setErr(`We could not load this week. ${e.message}`)) }
+  useEffect(load, [])
+  if (err) return <LoadError text={err} retry={load} />
   if (!w) return <p className="loading">Loading...</p>
   const first = new Date(w.week_start)
   const last = new Date(first.getTime() + 6 * 86400000)
@@ -175,7 +224,7 @@ function Week() {
     <>
       <h1>{first.toLocaleDateString(undefined, md)} to {last.toLocaleDateString(undefined, md)}</h1>
       <HoursBox rows={w.courses} title="Hours per course" />
-      <h2>Schedule:</h2>
+      <h2>Schedule</h2>
       <ul className="plain">
         {w.days.map((d) => {
           const today = sameDay(new Date(d.date), now)
@@ -189,7 +238,7 @@ function Week() {
           )
         })}
       </ul>
-      {w.notes.length > 0 && <><h2>Note:</h2><ul>{w.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></>}
+      {w.notes.length > 0 && <><h2>Notes</h2><ul>{w.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></>}
     </>
   )
 }
