@@ -59,8 +59,6 @@ func stopped(key string, err error) result {
 	return result{Key: key, Status: notRun, Headline: "Stopped before it finished: a model call failed (" + err.Error() + ")."}
 }
 
-func isBudget(err error) bool { return errors.Is(err, errBudget) || errors.Is(err, llm.ErrBudget) }
-
 // since sums the calls recorded after index from into one call.
 func (b *budget) since(from int) llm.Call {
 	b.settle()

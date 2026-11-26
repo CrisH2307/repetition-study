@@ -3,9 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -35,15 +33,6 @@ func NewAnthropic(apiKey, model, baseURL string) *Anthropic {
 		opts = append(opts, option.WithBaseURL(baseURL))
 	}
 	return &Anthropic{client: anthropic.NewClient(opts...), Model: model, MaxTokens: 4096, StreamMaxTokens: 200}
-}
-
-// NewAnthropicFromEnv reads ANTHROPIC_API_KEY and CHECKER_MODEL.
-func NewAnthropicFromEnv() (*Anthropic, error) {
-	key, model := os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("CHECKER_MODEL")
-	if key == "" || model == "" {
-		return nil, errors.New("llm: ANTHROPIC_API_KEY and CHECKER_MODEL must be set")
-	}
-	return NewAnthropic(key, model, ""), nil
 }
 
 func (a *Anthropic) params(req domain.LLMRequest, max int64) (anthropic.MessageNewParams, string) {

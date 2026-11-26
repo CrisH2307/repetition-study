@@ -97,8 +97,6 @@ func (f *fakeStack) signIn(name string) (domain.User, string) {
 	return u, tok
 }
 
-func fakeHandler() http.Handler { return newFake().h }
-
 // notServed lists spec operations Phase 0 does not serve (P0-INT skips digest and plan editing).
 var notServed = map[string]bool{
 	"GET /v1/plan": true, "PATCH /v1/plan/blocks/{id}": true, "PATCH /v1/cards/{id}": true, "GET /v1/digest/today": true,
