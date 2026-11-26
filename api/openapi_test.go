@@ -44,7 +44,6 @@ func TestDomainJSONMatchesSpec(t *testing.T) {
 		"ReviewEvent nulls": domain.ReviewEvent{ID: "e2", EventType: domain.EventCardReview, ConceptID: "c1", Payload: json.RawMessage(`{}`)},
 		"Report":            domain.Report{SessionID: "s1", ConceptID: "c1", Results: []domain.ClaimResult{}, Schedule: &ev, Status: domain.ReportChecked},
 		"Report unchecked":  domain.Report{SessionID: "s1", ConceptID: "c1", Results: []domain.ClaimResult{}, Status: domain.ReportUnchecked},
-		"DueItem":           domain.DueItem{ConceptID: "c1", ConceptName: "n", DueAt: now, Reason: "due for review"},
 	}
 	// Contract v3.
 	kind := domain.KindDefinition

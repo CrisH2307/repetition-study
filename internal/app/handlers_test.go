@@ -34,9 +34,6 @@ type allowAll struct{}
 
 func (allowAll) Concept(context.Context, string, string) error { return nil }
 func (allowAll) Card(context.Context, string, string) error    { return nil }
-func (allowAll) ConceptIDs(context.Context, string) (map[string]bool, error) {
-	return map[string]bool{"concept-1": true}, nil
-}
 
 // signedIn adds the session cookie to requests that carry none.
 type signedIn struct {
@@ -73,7 +70,7 @@ func newFake() *fakeStack {
 	privacy := &fakes.PrivacyStore{Exports: map[string]domain.UserExport{}}
 	sharing := &fakes.Sharing{Store: &fakes.ShareStore{}, Clock: clock, Packs: map[string]domain.PackPreview{}}
 	raw := NewHandler(Deps{
-		Teach: &fakes.TeachEngine{}, Sched: &fakes.Scheduler{Clock: clock}, Planner: fakes.Planner{},
+		Teach: &fakes.TeachEngine{}, Sched: &fakes.Scheduler{Clock: clock},
 		Subjects: courseSubjects{courses}, Clock: clock,
 		Auth: auth, Course: courses, Reviews: reviews, Notes: fakes.CourseNotes{Store: courses},
 		Today: fakes.TodayPlanner{}, Own: allowAll{},
@@ -202,10 +199,6 @@ func TestHandlersMatchOpenAPI(t *testing.T) {
 	}
 
 	call("GET", "/healthz", "/healthz", "", 200)
-	call("POST", "/v1/subjects", "/v1/subjects", `{"name":"Math","weekly_hours":4,"level":"beginner","exam_date":"2026-12-15"}`, 201)
-	call("GET", "/v1/subjects", "/v1/subjects", "", 200)
-	call("POST", "/v1/plan/generate", "/v1/plan/generate", `{"week_start":"2026-11-09"}`, 200)
-	call("GET", "/v1/analytics/further-planning", "/v1/analytics/further-planning?week=2026-11-09", "", 200)
 
 	var ts domain.TeachSession
 	json.Unmarshal(call("POST", "/v1/teach/sessions", "/v1/teach/sessions", `{"concept_id":"concept-1"}`, 201), &ts)
@@ -237,8 +230,6 @@ func TestHandlersMatchOpenAPI(t *testing.T) {
 	}
 
 	call("POST", "/v1/teach/sessions/{id}/finish", sid+"/finish", "", 200)
-	call("GET", "/v1/teach/sessions/{id}/report", sid+"/report", "", 200)
-	call("GET", "/v1/reviews/due", "/v1/reviews/due", "", 200)
 	call("POST", "/v1/cards/{id}/review", "/v1/cards/card-1/review", `{"grade":"good"}`, 200)
 	call("POST", "/v1/concepts/{id}/override", "/v1/concepts/concept-1/override", `{"due_at":"2026-12-01T00:00:00Z","reason":"exam moved"}`, 200)
 
@@ -297,9 +288,8 @@ func TestHandlersMatchOpenAPI(t *testing.T) {
 	call("GET", "/v1/courses/{id}", cp, "", 404)
 
 	// Errors use {"error": "..."} and the statuses the spec names.
-	call("POST", "/v1/subjects", "/v1/subjects", `{"name":"","weekly_hours":4,"level":"beginner"}`, 400)
+	call("POST", "/v1/courses", "/v1/courses", `{"name":"","weekly_hours":4,"level":"beginner"}`, 400)
 	call("POST", "/v1/teach/sessions/{id}/finish", "/v1/teach/sessions/nope/finish", "", 404)
-	call("GET", "/v1/teach/sessions/{id}/report", "/v1/teach/sessions/nope/report", "", 404)
 
 	// Contract v4: consent, feedback, import, export and delete over the fakes.
 	call("POST", "/v1/consent", "/v1/consent", `{"text_version":"2026-11"}`, 201)
@@ -393,8 +383,6 @@ func TestBadInput(t *testing.T) {
 		{"POST", "/v1/teach/sessions/x/turns", `{"transcript":"  "}`},
 		{"POST", "/v1/cards/x/review", `{"grade":"perfect"}`},
 		{"POST", "/v1/concepts/x/override", `{"due_at":"2026-12-01T00:00:00Z","reason":" "}`},
-		{"POST", "/v1/plan/generate", `{"week_start":"Monday"}`},
-		{"GET", "/v1/analytics/further-planning", ``},
 	} {
 		if rec := do(h, c.method, c.path, c.body); rec.Code != 400 {
 			t.Errorf("%s %s %s: got %d, want 400", c.method, c.path, c.body, rec.Code)
@@ -427,7 +415,7 @@ func TestFinishCallerGaveUp(t *testing.T) {
 		var logs bytes.Buffer
 		clock := fakes.NewClock()
 		h := NewHandler(Deps{Teach: failingEngine{&fakes.TeachEngine{}, c.err}, Sched: &fakes.Scheduler{Clock: clock},
-			Planner: fakes.Planner{}, Subjects: &memSubjects{}, Clock: clock, Log: slog.New(slog.NewTextHandler(&logs, nil))})
+			Subjects: &memSubjects{}, Clock: clock, Log: slog.New(slog.NewTextHandler(&logs, nil))})
 		rec := do(h, "POST", "/v1/teach/sessions/x/finish", "")
 		if rec.Code != c.code || !strings.Contains(rec.Body.String(), `"error"`) {
 			t.Errorf("%v: got %d %s, want %d with an error body", c.err, rec.Code, rec.Body, c.code)

@@ -33,24 +33,6 @@ func (o pgOwner) Card(ctx context.Context, userID, id string) error {
 	return err
 }
 
-func (o pgOwner) ConceptIDs(ctx context.Context, userID string) (map[string]bool, error) {
-	rows, err := o.db.Query(ctx, `SELECT k.id::text FROM concepts k JOIN subjects s ON s.id = k.subject_id
-		WHERE s.user_id = $1 AND s.archived_at IS NULL`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
-}
-
 // userTeach is the teach engine's store with LoadConcept limited to the
 // signed-in user: their live claims and their course's sources, which hold only
 // text from pages they marked Ready. The user comes from the request context.

@@ -16,7 +16,7 @@ func TestWithWeb(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "assets", "a.js"), []byte("JS"), 0o644)
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("API")) })
 	h := withWeb(api, dir)
-	for path, want := range map[string]string{"/": "INDEX", "/teach/3": "INDEX", "/assets/a.js": "JS", "/healthz": "API", "/v1/subjects": "API", "/assets": "INDEX"} {
+	for path, want := range map[string]string{"/": "INDEX", "/teach/3": "INDEX", "/assets/a.js": "JS", "/healthz": "API", "/v1/courses": "API", "/assets": "INDEX"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if got := strings.TrimSpace(w.Body.String()); got != want {
