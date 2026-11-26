@@ -33,6 +33,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
   const [streaming, setStreaming] = useState(false)
   const [err, setErr] = useState('')
   const [secs, setSecs] = useState(0)
+  const [waking, setWaking] = useState(false)
   useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const send = async () => {
     const t = text.trim()
@@ -43,9 +44,9 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
       await sendTurn(id, t, (e) => {
         if (e.event === 'token') setQ((s) => s + e.data.text)
         if (e.event === 'error') failed = true
-      })
+      }, () => setWaking(true))
     } catch { failed = true }
-    setStreaming(false)
+    setStreaming(false); setWaking(false)
     if (failed) setErr('The AI student could not answer just now. Your words are kept. Press Send to try again.')
     else { onSent(t); setText('') }
   }
@@ -56,7 +57,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
         <small role="timer" aria-label="Time spent">Time: {fmtTime(secs)}</small></p>
       <div className="card question" aria-live="polite">
         <strong>The AI student asks:</strong>
-        <div>{streaming && !q ? 'Thinking...' : q ? <Math text={q} /> : 'Start by explaining the topic below. Use $...$ around formulas.'}</div>
+        <div>{waking && !q ? 'Waking up the server. This can take about a minute. Your words are kept.' : streaming && !q ? 'Thinking...' : q ? <Math text={q} /> : 'Start by explaining the topic below. Use $...$ around formulas.'}</div>
         <div className="note">The AI student only asks questions. It never corrects or teaches.</div>
       </div>
       {err && <div className="error" role="alert">{err}</div>}

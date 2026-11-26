@@ -111,10 +111,26 @@ export function parseSSE(buf: string): { events: SSEEvent[]; rest: string } {
 }
 
 /** Send one turn and call onEvent for each SSE event. Throws on network failure. */
-export async function sendTurn(id: string, transcript: string, onEvent: (e: SSEEvent) => void) {
-  const r = await fetch(`/v1/teach/sessions/${id}/turns`, {
+/** Wait until /healthz answers (the API host sleeps when idle and can take a minute to wake). */
+export async function awake(ms = 120000): Promise<boolean> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    try { if ((await fetch('/healthz')).ok) return true } catch { /* still asleep */ }
+    await new Promise((r) => setTimeout(r, 3000))
+  }
+  return false
+}
+
+const waking = (r: Response | null) => !r || (r.status >= 502 && r.status <= 504)
+
+export async function sendTurn(id: string, transcript: string, onEvent: (e: SSEEvent) => void, onWaking = () => {}) {
+  const post = () => fetch(`/v1/teach/sessions/${id}/turns`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript, latex: transcript }),
-  })
+  }).catch(() => null)
+  let r = await post()
+  // A sleeping host never saw the turn, so one resend after it wakes is safe.
+  if (waking(r)) { onWaking(); if (await awake()) r = await post() }
+  if (!r) throw new Error('no answer')
   if (r.status === 401) window.dispatchEvent(new Event(SIGNED_OUT))
   if (!r.ok || !r.body) throw new Error('bad status')
   const reader = r.body.getReader()

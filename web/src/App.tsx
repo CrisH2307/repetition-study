@@ -54,7 +54,7 @@ function Waking() {
   )
 }
 
-export function App({ wakeMs = 90000 }: { wakeMs?: number }) {
+export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   const [user, setUser] = useState<User | null | 'out' | 'bad-link' | 'down' | 'deleted'>(null)
   const [path, setPath] = useState(route)
   const [session, setSession] = useState<Session | null>(null)
