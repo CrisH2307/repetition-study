@@ -22,6 +22,10 @@ var (
 type Options struct {
 	CheckTimeout time.Duration // for the final check at Finish. default 60s
 	Log          *slog.Logger
+	// OnNotQuestion, when set, is called each time a student reply was not a
+	// question and code's own question was sent instead. It gets no reply text.
+	// The gate's leak suite counts with it; production leaves it nil.
+	OnNotQuestion func()
 }
 
 // Engine implements domain.TeachEngine.
@@ -221,6 +225,9 @@ func (e *Engine) forward(ctx context.Context, cancel context.CancelFunc, s *sess
 	case !isQuestion(d.Text):
 		e.opt.Log.Warn("student reply was not a question, sent code's question", "session", s.id, "turn", n, "reply_runes", len([]rune(d.Text)))
 		d.Text = genericQuestion(n)
+		if e.opt.OnNotQuestion != nil {
+			e.opt.OnNotQuestion()
+		}
 	}
 	select {
 	case out <- d:
