@@ -148,3 +148,56 @@ func TestForgedClientIPHeadersIgnored(t *testing.T) {
 		t.Errorf("429s = %d, want 3: rotating client headers must not dodge the edge cap", n)
 	}
 }
+
+func TestRateLimitFinishPerSession(t *testing.T) {
+	t.Setenv("RATE_FINISH_PER_MIN", "2")
+	h := Harden(http.HandlerFunc(ok), true)
+	code := func(cookie string) int {
+		r := httptest.NewRequest("POST", "/v1/teach/sessions/x/finish", nil)
+		r.RemoteAddr = "4.4.4.4:1"
+		r.AddCookie(&http.Cookie{Name: "session", Value: cookie})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	code("a")
+	code("a")
+	if c := code("a"); c != 429 {
+		t.Errorf("3rd finish = %d, want 429", c)
+	}
+	if c := code("b"); c != 200 {
+		t.Errorf("other session = %d, want 200", c)
+	}
+}
+
+// Reads and random cookies cannot dodge the per-peer cap; another peer is unaffected.
+func TestRateLimitAllRequestsPerPeer(t *testing.T) {
+	t.Setenv("RATE_ALL_PER_MIN", "3")
+	h := Harden(http.HandlerFunc(ok), true)
+	code := func(ip, cookie string) int {
+		r := httptest.NewRequest("GET", "/v1/me", nil)
+		r.RemoteAddr = ip + ":1"
+		r.AddCookie(&http.Cookie{Name: "session", Value: cookie})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	for i := 0; i < 3; i++ {
+		if c := code("5.5.5.5", fmt.Sprint("random", i)); c != 200 {
+			t.Fatalf("request %d = %d", i, c)
+		}
+	}
+	if c := code("5.5.5.5", "yet-another"); c != 429 {
+		t.Errorf("4th request = %d, want 429", c)
+	}
+	if c := code("6.6.6.6", "x"); c != 200 {
+		t.Errorf("other peer = %d, want 200", c)
+	}
+	r := httptest.NewRequest("GET", "/healthz", nil)
+	r.RemoteAddr = "5.5.5.5:1"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != 200 {
+		t.Errorf("/healthz = %d, want 200 (not under /v1/)", rec.Code)
+	}
+}

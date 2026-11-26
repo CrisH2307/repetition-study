@@ -92,12 +92,15 @@ func studentIP(r *http.Request) string {
 // 14). Limits per minute come from RATE_SIGNIN_PER_MIN (10, per student address from Vercel, else per
 // peer address), RATE_SIGNIN_EDGE_PER_MIN (120, per peer address; a class behind
 // one Vercel edge fits, a header-rotating direct caller does not),
-// RATE_WRITES_PER_MIN (120) and RATE_TURNS_PER_MIN (30), both per session.
+// RATE_WRITES_PER_MIN (120), RATE_TURNS_PER_MIN (30) and RATE_FINISH_PER_MIN (6),
+// all per session, and RATE_ALL_PER_MIN (600) for every /v1/ request per peer address.
 func Harden(next http.Handler, secure bool) http.Handler {
 	signin := newLimiter(envInt("RATE_SIGNIN_PER_MIN", 10))
 	edge := newLimiter(envInt("RATE_SIGNIN_EDGE_PER_MIN", 120))
 	writes := newLimiter(envInt("RATE_WRITES_PER_MIN", 120))
 	turns := newLimiter(envInt("RATE_TURNS_PER_MIN", 30))
+	finishes := newLimiter(envInt("RATE_FINISH_PER_MIN", 6))
+	all := newLimiter(envInt("RATE_ALL_PER_MIN", 600))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -108,7 +111,11 @@ func Harden(next http.Handler, secure bool) http.Handler {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 		ok := true
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			ok = all.allow(clientIP(r)) // every method, so random cookies and GETs are capped too
+		}
 		switch {
+		case !ok:
 		case r.URL.Path == "/v1/auth/redeem":
 			key := studentIP(r)
 			if key == "" {
@@ -124,6 +131,9 @@ func Harden(next http.Handler, secure bool) http.Handler {
 			ok = writes.allow(key)
 			if ok && strings.HasSuffix(r.URL.Path, "/turns") {
 				ok = turns.allow(key)
+			}
+			if ok && strings.HasSuffix(r.URL.Path, "/finish") {
+				ok = finishes.allow(key)
 			}
 		}
 		if !ok {

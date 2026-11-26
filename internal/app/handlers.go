@@ -12,7 +12,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -326,6 +328,32 @@ func (a *api) startSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, ts)
 }
 
+const (
+	maxTurnChars = 4000 // per field, so one turn cannot swamp the checker prompt
+	maxTurns     = 30   // per session
+)
+
+// turnCounts counts accepted turns per session. ponytail: in memory, so a
+// restart resets it; the cap is a cost guard, not a rule the data depends on.
+var turnCounts = struct {
+	sync.Mutex
+	m map[string]int
+}{m: map[string]int{}}
+
+// takeTurn counts one more turn for a session and says whether it is allowed.
+func takeTurn(id string) bool {
+	turnCounts.Lock()
+	defer turnCounts.Unlock()
+	if len(turnCounts.m) > 5000 { // sessions are short; drop the lot rather than grow
+		clear(turnCounts.m)
+	}
+	if turnCounts.m[id] >= maxTurns {
+		return false
+	}
+	turnCounts.m[id]++
+	return true
+}
+
 // turn streams the AI student's question as server-sent events: token, then
 // done, or error. Transcript and latex go to the engine as plain data.
 func (a *api) turn(w http.ResponseWriter, r *http.Request) {
@@ -341,6 +369,14 @@ func (a *api) turn(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(in.Transcript) == "" && strings.TrimSpace(in.LaTeX) == "" {
 		bad(w, "transcript is required")
+		return
+	}
+	if utf8.RuneCountInString(in.Transcript) > maxTurnChars || utf8.RuneCountInString(in.LaTeX) > maxTurnChars {
+		bad(w, "That is too long for one turn. Please explain in smaller pieces, up to 4,000 characters each.")
+		return
+	}
+	if !takeTurn(r.PathValue("id")) {
+		bad(w, "This session is long enough. Press Finish.")
 		return
 	}
 	ch, err := a.Teach.Turn(r.Context(), r.PathValue("id"), in.Transcript, in.LaTeX)
@@ -377,6 +413,9 @@ func (a *api) finish(w http.ResponseWriter, r *http.Request) {
 	if !a.ownsSession(w, r) {
 		return
 	}
+	// Three checker calls can run past the server's 30 s write timeout, which
+	// would drop the reply after the schedule already changed.
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(75 * time.Second))
 	rep, err := a.Teach.Finish(r.Context(), r.PathValue("id"))
 	if err != nil {
 		a.fail(w, r, err)
