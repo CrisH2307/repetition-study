@@ -89,7 +89,7 @@ test('checker down shows Not checked and no corrections', async ({ page }) => {
 test('week shows the date range, schedule with today and notes', async ({ page }) => {
   await page.goto('/invite#demo')
   await page.getByRole('link', { name: 'Week' }).click()
-  await expect(page.getByRole('heading', { name: 'Schedule:' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Schedule' })).toBeVisible()
   await expect(page.getByText('(today)')).toBeVisible()
   await expect(page.getByText('moved to Tuesday')).toBeVisible()
 })

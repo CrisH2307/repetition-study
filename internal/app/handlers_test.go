@@ -97,8 +97,6 @@ func (f *fakeStack) signIn(name string) (domain.User, string) {
 	return u, tok
 }
 
-func fakeHandler() http.Handler { return newFake().h }
-
 // notServed lists spec operations Phase 0 does not serve (P0-INT skips digest and plan editing).
 var notServed = map[string]bool{
 	"GET /v1/plan": true, "PATCH /v1/plan/blocks/{id}": true, "PATCH /v1/cards/{id}": true, "GET /v1/digest/today": true,
@@ -436,6 +434,26 @@ func TestFinishCallerGaveUp(t *testing.T) {
 		}
 		if l := logs.String(); !strings.Contains(l, "level=INFO") || strings.Contains(l, "level=ERROR") {
 			t.Errorf("%v: want one quiet info line, got %q", c.err, l)
+		}
+	}
+}
+
+// A nil Ping skips the check (200); a Ping that errors answers 503 and says why.
+func TestHealthzPingsDatabase(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		ping func(context.Context) error
+		code int
+		body string
+	}{
+		{"no database", nil, 200, `"ok"`},
+		{"up", func(context.Context) error { return nil }, 200, `"ok"`},
+		{"down", func(context.Context) error { return context.DeadlineExceeded }, 503, `database unreachable`},
+	} {
+		h := NewHandler(Deps{Teach: &fakes.TeachEngine{}, Ping: c.ping})
+		rec := do(h, "GET", "/healthz", "")
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.body) {
+			t.Errorf("%s: got %d %s", c.name, rec.Code, rec.Body)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { parseSSE } from './api'
 import { renderMath } from './Math'
 
@@ -13,4 +13,22 @@ test('formulas render and bad ones do not crash', () => {
   expect(renderMath('a $x^2$ b')).toContain('katex')
   expect(() => renderMath('$\\badcommand{$')).not.toThrow()
   expect(renderMath('<b>')).toContain('&lt;b&gt;')
+})
+
+test('a turn sent to a sleeping host waits for /healthz, then is sent once more', async () => {
+  const { sendTurn } = await import('./api')
+  const calls: string[] = []
+  const stream = 'event: token\ndata: {"text":"Why?"}\n\nevent: done\ndata: {}\n\n'
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    calls.push(url)
+    if (url === '/healthz') return new Response('ok')
+    return calls.length === 1 ? new Response('', { status: 503 }) : new Response(stream)
+  }))
+  let woke = false
+  const got: string[] = []
+  await sendTurn('s', 'hi', (e) => { if (e.event === 'token') got.push(e.data.text) }, () => { woke = true })
+  expect(woke).toBe(true)
+  expect(calls).toEqual(['/v1/teach/sessions/s/turns', '/healthz', '/v1/teach/sessions/s/turns'])
+  expect(got).toEqual(['Why?'])
+  vi.unstubAllGlobals()
 })

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, dueText, mondayOf } from './App'
 import { reasonLine } from './Teach'
-import type { Report } from './api'
+import { getToday, type Report } from './api'
 
 const meOk = { id: 'u', name: 'D', time_zone: 'UTC', consent_version: 'draft-1' }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); location.hash = ''; localStorage.clear() })
@@ -15,10 +15,19 @@ const today = {
   study_time: [{ subject_id: 's', name: 'Course', hours_used: 1.2, hours_budget: 3.5, reason: 'Up 1.5 h: 3 gaps on Monday' }],
 }
 
-test('no server shows a clear message, not a blank page', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
-  render(<App />)
+test('no server shows a calm message with Try again, which retries', async () => {
+  const f = vi.fn().mockRejectedValue(new Error('down'))
+  vi.stubGlobal('fetch', f)
+  render(<App wakeMs={0} />)
   await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not reach the server/))
+  f.mockImplementation(async (url: string) => res(url.includes('/me') ? meOk : today))
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('Topic')).toBeTruthy()
+})
+
+test('a 502 from a waking host gets plain words, not a raw error', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 502 })))
+  await expect(getToday()).rejects.toThrow('The server is starting up')
 })
 
 test('a 401 shows the signed-out screen', async () => {
