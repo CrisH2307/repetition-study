@@ -128,6 +128,10 @@ func scopeSources(claims []domain.Claim, srcs []domain.Source, blocks []domain.S
 		s.Text = strings.Join(parts, "\n\n")
 		out = append(out, s)
 	}
+	if len(out) == 0 && len(srcs) > 0 {
+		slog.Warn("no cited sources, kept all", "sources", len(srcs))
+		return srcs
+	}
 	return out
 }
 

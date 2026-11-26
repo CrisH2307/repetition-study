@@ -62,6 +62,14 @@ func TestScopeKeepsOnlyCitedSources(t *testing.T) {
 	}
 }
 
+func TestScopeKeepsAllWhenNothingCited(t *testing.T) {
+	s, blocks := fakeUpload("u", 3)
+	got := scopeSources([]domain.Claim{{ID: "c", Required: true}}, []domain.Source{s}, blocks)
+	if len(got) != 1 || got[0].Text != s.Text {
+		t.Fatalf("want all sources unchanged, got %+v", got)
+	}
+}
+
 func TestScopeCutsToAnchorPageAndNeighbours(t *testing.T) {
 	s, blocks := fakeUpload("u", 30)
 	got := scopeSources([]domain.Claim{anchored("c1", "u", "u-b10")}, []domain.Source{s}, blocks)
