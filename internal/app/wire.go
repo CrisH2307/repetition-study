@@ -145,6 +145,7 @@ func Build(ctx context.Context, cfg Config) (*http.Server, func(), error) {
 	}
 	d := Wire(pool, student, checkerLLM, cfg.CheckerModel, systemClock{}, cfg.Log)
 	d.SecureCookie = !cfg.InsecureCookie
+	d.Ping = pool.Ping
 	srv := &http.Server{
 		Handler:           NewHandler(d),
 		ReadHeaderTimeout: 5 * time.Second,
