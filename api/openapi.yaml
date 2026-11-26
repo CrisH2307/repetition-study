@@ -15,7 +15,7 @@ servers:
 paths:
   /healthz:
     get:
-      summary: Liveness check
+      summary: Liveness check (pings the database)
       security: []
       responses:
         "200":
@@ -23,6 +23,11 @@ paths:
           content:
             application/json:
               schema: {type: object, properties: {status: {type: string, example: ok}}}
+        "503":
+          description: The database did not answer within 2 seconds
+          content:
+            application/json:
+              schema: {type: object, properties: {status: {type: string, example: database unreachable}}}
   /v1/plan:
     get:
       summary: Get the plan for a week
