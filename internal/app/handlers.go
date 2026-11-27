@@ -415,7 +415,7 @@ func (a *api) finish(w http.ResponseWriter, r *http.Request) {
 	}
 	// Three checker calls can run past the server's 30 s write timeout, which
 	// would drop the reply after the schedule already changed.
-	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(75 * time.Second))
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(75 * time.Second)) // best effort: an unwrapped writer keeps the 30 s default
 	rep, err := a.Teach.Finish(r.Context(), r.PathValue("id"))
 	if err != nil {
 		a.fail(w, r, err)

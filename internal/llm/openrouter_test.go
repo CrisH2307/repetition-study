@@ -273,7 +273,7 @@ func TestOpenRouterJSONGivesUpOnTruncatedReplies(t *testing.T) {
 func TestOpenAIVendorPlainChat(t *testing.T) {
 	var body string
 	srv := orServer(t, &body, func(w http.ResponseWriter) {
-		fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":3,"completion_tokens":2}}`)
+		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":3,"completion_tokens":2}}`)
 	})
 	defer srv.Close()
 	const id = "groq/openai/gpt-oss-120b"

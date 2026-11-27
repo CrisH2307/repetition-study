@@ -516,7 +516,7 @@ func TestFinishOutlivesWriteTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("slow finish lost its reply: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 {
 		t.Errorf("slow finish: got %d, want 200", resp.StatusCode)
 	}

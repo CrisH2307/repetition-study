@@ -192,7 +192,7 @@ func (s *Store) StudyState(ctx context.Context, userID string, since time.Time) 
 		FROM review_events e JOIN concepts c ON c.id = e.concept_id JOIN subjects su ON su.id = c.subject_id
 		WHERE su.user_id = $1 AND su.archived_at IS NULL AND e.created_at >= $2 ORDER BY e.created_at, e.id`, userID, since)
 	br := s.pool.SendBatch(ctx, &b)
-	defer br.Close()
+	defer func() { _ = br.Close() }()
 
 	if err := br.QueryRow().Scan(&st.User.ID, &st.User.Name, &st.User.TimeZone); err != nil {
 		return st, nf(err)
