@@ -44,6 +44,7 @@ test('CSV import shows per-row results', async ({ page }) => {
   await page.getByRole('link', { name: 'Courses' }).first().click()
   await page.getByRole('link', { name: 'Empty course' }).click() // its own course, so screens.mock.ts sees the fixture course unchanged
   // A Ready page to quote from
+  await page.locator('summary', { hasText: 'Add notes' }).click()
   await page.getByLabel('Title').fill('Import notes')
   await page.getByLabel('Notes', { exact: true }).fill('Merging two Poisson processes gives rate a + b.')
   await page.getByRole('button', { name: 'Add notes' }).click()
@@ -52,13 +53,14 @@ test('CSV import shows per-row results', async ({ page }) => {
   await expect(page.getByText('Page 1: Ready')).toBeVisible()
   await page.getByRole('link', { name: 'Back to the course' }).click()
 
+  await page.locator('summary', { hasText: 'Import from a CSV file' }).click()
   const form = page.getByRole('form', { name: 'Import from a CSV file' })
   await form.getByLabel('CSV file').setInputFiles({ name: 'cards.csv', mimeType: 'text/csv', buffer: Buffer.from(
     'concept,claim,kind,quote\n"Poisson superposition","The merged rate is $a+b$.",statement,gives rate a + b\nPoisson superposition,Wrong quote,statement,not in the notes\n') })
   await form.getByRole('button', { name: 'Import' }).click()
   await expect(form.getByRole('status')).toContainText('1 of 2 rows imported.')
   await expect(form.getByRole('status')).toContainText('Line 3: This quote is not on a Ready page.')
-  await expect(page.locator('.card', { hasText: 'Poisson superposition' }).getByText('Key ideas (1)')).toBeVisible()
+  await expect(page.locator('.rows > li', { hasText: 'Poisson superposition' }).getByText('Key ideas (1)')).toBeVisible()
 })
 
 test('download my data gives one JSON file', async ({ page }) => {

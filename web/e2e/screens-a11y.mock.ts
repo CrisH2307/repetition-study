@@ -158,3 +158,28 @@ test('no text under 13px on Today, Teach, self-grade and the report', async ({ p
   await expect(page.getByText('Next review:')).toBeVisible()
   expect(await small()).toEqual([])
 })
+
+// Course, Week, Settings, Courses and Shared: no small text, every control 44px tall.
+test('no text under 13px and no control under 44px on Course, Week, Settings, Courses, Shared', async ({ page }) => {
+  await page.goto('/invite#demo')
+  for (const p of ['/#/week', '/#/courses', COURSE, '/#/settings', '/#/shared/instructor']) {
+    await page.goto(p)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.locator('details > summary').evaluateAll((els) => els.forEach((el) => ((el.parentElement as HTMLDetailsElement).open = true)))
+    const bad = await page.evaluate(() => {
+      const out: string[] = []
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const el = n.parentElement!
+        if (!n.textContent!.trim() || el.closest('.katex, .sr')) continue
+        if (parseFloat(getComputedStyle(el).fontSize) < 13) out.push(`text: ${n.textContent!.trim()}`)
+      }
+      for (const el of document.querySelectorAll('button, summary, a.btn, .jump a, select, input:not([type=checkbox]):not([type=radio]):not([type=file])')) {
+        const r = el.getBoundingClientRect()
+        if (r.width && r.height < 43.5) out.push(`control: ${el.tagName} ${el.textContent!.trim().slice(0, 30)} ${r.height}`)
+      }
+      return out
+    })
+    expect(bad, p).toEqual([])
+  }
+})

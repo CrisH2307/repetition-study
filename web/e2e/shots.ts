@@ -29,8 +29,9 @@ for (const [w, tag] of [[375, 'phone'], [1100, 'desktop']] as const) {
   await p.getByRole('button', { name: /^Start/ }).first().waitFor(); await snap(p, `${tag}-today`)
   await p.goto(`${base}/#/week`); await p.getByText('Hours per course').waitFor(); await snap(p, `${tag}-week`)
   await p.goto(`${base}/#/courses`); await p.getByRole('heading', { name: 'Courses' }).waitFor(); await snap(p, `${tag}-courses`)
-  await p.getByRole('link', { name: 'Fixture course' }).click(); await p.getByText('Study cards').waitFor(); await snap(p, `${tag}-course`)
+  await p.getByRole('link', { name: 'Fixture course' }).click(); await p.getByText('Mistakes').first().waitFor(); await snap(p, `${tag}-course`)
   if (tag === 'phone') {
+    await p.locator('summary', { hasText: 'Add notes' }).click()
     await p.getByLabel('Title').fill('Week 1 notes')
     await p.getByLabel('Notes', { exact: true }).fill('The minimum has rate $a+b$.\n\nX finishes first with chance a / (a + b).')
     await p.getByRole('button', { name: 'Add notes' }).click()

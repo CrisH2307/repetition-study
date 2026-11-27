@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, MouseEvent, ReactNode, useEffect, useState } from 'react'
 import { Math } from './Math'
 import { WORDS } from './Teach'
 import { Start, StartButton } from './App'
@@ -28,7 +28,7 @@ export function Courses() {
       <h1>Courses</h1>
       {err && <div className="error" role="alert">{err}</div>}
       {list?.length === 0 && <p>No courses yet. Add your first one below.</p>}
-      <ul className="plain">{list?.map((c) => <li key={c.id} className="card"><a href={`#/course/${c.id}`}>{c.name}</a> <small>{c.weekly_hours} h a week</small></li>)}</ul>
+      {!!list?.length && <ul className="rows">{list.map((c) => <li key={c.id} className="topic"><div><a href={`#/course/${c.id}`}><strong>{c.name}</strong></a><div><small>{c.weekly_hours} h a week</small></div></div></li>)}</ul>}
       <form className="card" onSubmit={add}>
         <h2>Add a course</h2>
         <label>Course name <input value={name} onChange={(e) => setName(e.target.value)} required /></label>
@@ -50,56 +50,60 @@ export function Course({ id, start }: { id: string; start: Start }) {
   if (err && !v) return <div className="error" role="alert">{err}</div>
   if (!v) return <p className="loading">Loading...</p>
   const names = Object.fromEntries(v.cards.map((c) => [c.concept_id, c.name]))
+  const jump = (to: string) => (e: MouseEvent) => { e.preventDefault(); document.getElementById(to)?.scrollIntoView() }
   return (
     <>
       <h1>{v.course.name}</h1>
-      <section>
-        <h2>Course notes</h2>
-        <p className="note">Only ready notes are quoted in corrections.</p>
-        {v.notes.length === 0 && <p>No notes yet. Add a PDF or paste text below.</p>}
-        <ul className="plain">
-          {v.notes.map((n) => (
-            <li key={n.id} className="topic">
-              <div><strong>{n.filename}</strong>
-                <div><small>{STATUS[n.status]}{n.status !== 'reading' && `, ${n.pages_ready} of ${n.pages_total} pages ready`}</small></div>
-                {n.error && <div className="error" role="alert">{n.error}</div>}</div>
-              {n.status !== 'reading' && n.pages_total > 0 && <a className="btn plain" href={`#/upload/${n.id}`}>Check pages</a>}
-            </li>
-          ))}
-        </ul>
-        <UploadForm course={id} onDone={load} />
-      </section>
-      <section>
-        <h2>Study cards</h2>
+      <nav className="jump" aria-label="Sections of this course">
+        {[['topics', 'Topics'], ['notes', 'Notes'], ['mistakes', 'Mistakes']].map(([k, w]) => <a key={k} href={`#${k}`} onClick={jump(`${k}-h`)}>{w}</a>)}
+      </nav>
+      <section className="cs">
+        <h2 id="topics-h">Topics</h2>
         {v.cards.length === 0 && <p>No topics yet. Add one below.</p>}
-        {v.cards.map((c) => <Card key={c.concept_id} c={c} course={id} start={start} onChange={load} />)}
+        {v.cards.length > 0 && <ul className="rows">{v.cards.map((c) => <Card key={c.concept_id} c={c} course={id} start={start} onChange={load} />)}</ul>}
         <AddTopic course={id} onDone={load} />
         <ImportForm course={id} onDone={load} />
         <ShareBox course={id} />
       </section>
-      <section>
-        <h2>Mistakes</h2>
+      <section className="cs">
+        <h2 id="notes-h">Notes</h2>
+        <p className="note">Only ready notes are quoted in corrections.</p>
+        {v.notes.length === 0 && <p>No notes yet. Add a PDF or paste text below.</p>}
+        {v.notes.length > 0 && (
+          <ul className="rows">
+            {v.notes.map((n) => (
+              <li key={n.id} className="topic">
+                <div><strong>{n.filename}</strong>
+                  <div><small>{STATUS[n.status]}{n.status !== 'reading' && `, ${n.pages_ready} of ${n.pages_total} pages ready`}</small></div>
+                  {n.error && <div className="error" role="alert">{n.error}</div>}</div>
+                {n.status !== 'reading' && n.pages_total > 0 && <a className="btn plain" href={`#/upload/${n.id}`}>Check pages</a>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <UploadForm course={id} onDone={load} />
+      </section>
+      <section className="cs">
+        <h2 id="mistakes-h">Mistakes</h2>
         {v.mistakes.length === 0 ? <p><small>No mistakes found yet.</small></p> : (
-          <div className="scroll">
-            <table>
-              <thead><tr><th>Topic</th><th>You said</th><th>Result</th><th>Passage</th></tr></thead>
-              <tbody>
-                {v.mistakes.map((m, i) => (
-                  <tr key={i}>
-                    <td>{names[m.concept_id] ?? ''}</td>
-                    <td>{m.student_text ? <Math text={m.student_text} /> : <small>Not mentioned</small>}</td>
-                    <td><span className={`label ${m.label}`}>{WORDS[m.label]}</span></td>
-                    <td>&ldquo;{m.quote}&rdquo; {m.page_id && <a href={`#/page/${m.page_id}`}>Page {m.page}</a>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="rows">
+            {v.mistakes.map((m, i) => (
+              <li key={i} className="mistake">
+                <div className="row"><strong>{names[m.concept_id] ?? ''}</strong><span className={`label ${m.label}`}>{WORDS[m.label]}</span></div>
+                <div className="prose"><small>You said: </small>{m.student_text ? <Math text={m.student_text} /> : <small>Not mentioned</small>}</div>
+                <blockquote>&ldquo;{m.quote}&rdquo;</blockquote>
+                {m.page_id && <a href={`#/page/${m.page_id}`}>Page {m.page}</a>}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </>
   )
 }
+
+/** A rarely used form, folded away until it is wanted. */
+const Fold = ({ title, children }: { title: string; children: ReactNode }) => <details className="fold"><summary>{title}</summary><div>{children}</div></details>
 
 function UploadForm({ course, onDone }: { course: string; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null)
@@ -119,33 +123,30 @@ function UploadForm({ course, onDone }: { course: string; onDone: () => void }) 
     setBusy(false)
   }
   return (
-    <form className="card" onSubmit={send}>
-      <h3>Add notes</h3>
+    <Fold title="Add notes"><form onSubmit={send}>
       <label>A PDF file (up to 20 MB) <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
       <p><small>Or paste your notes as text:</small></p>
       <label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} disabled={!!file} /></label>
       <label>Notes <textarea className="short" value={text} onChange={(e) => setText(e.target.value)} disabled={!!file} /></label>
       {err && <div className="error" role="alert">{err}</div>}
       <button disabled={busy || (!file && !text.trim())}>{busy ? 'Sending...' : 'Add notes'}</button>
-    </form>
+    </form></Fold>
   )
 }
 
 function Card({ c, course, start, onChange }: { c: StudyCard; course: string; start: Start; onChange: () => void }) {
   return (
-    <div className="card">
-      <div className="topic">
-        <div><strong>{c.name}</strong>
-          <div><small>Recall: {pct(c.recall, 'no reviews yet')}. Explanation: {pct(c.explanation, 'not taught yet')}.</small></div>
-          {c.next_due && <div><small>Next review {new Date(c.next_due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</small></div>}</div>
-        <StartButton id={c.concept_id} name={c.name} start={start} />
-      </div>
+    <li className="topic">
+      <div><strong>{c.name}</strong>
+        <div><small>Recall: {pct(c.recall, 'no reviews yet')}. Explanation: {pct(c.explanation, 'not taught yet')}.</small></div>
+        {c.next_due && <div><small>Next review {new Date(c.next_due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</small></div>}</div>
+      <StartButton id={c.concept_id} name={c.name} start={start} />
       <details>
         <summary>Key ideas ({c.claims.length})</summary>
         <ul>{c.claims.map((k) => <li key={k.id}><Math text={k.text} /> <small>({k.locator}{k.required ? '' : ', optional'})</small></li>)}</ul>
         <AddClaim concept={c.concept_id} course={course} onDone={onChange} />
       </details>
-    </div>
+    </li>
   )
 }
 
@@ -211,8 +212,7 @@ function ImportForm({ course, onDone }: { course: string; onDone: () => void }) 
   }
   const running = job?.status === 'running'
   return (
-    <form className="card" onSubmit={send} aria-label="Import from a CSV file">
-      <h3>Import from a CSV file</h3>
+    <Fold title="Import from a CSV file"><form onSubmit={send} aria-label="Import from a CSV file">
       <p className="note">Columns: concept, claim, kind, quote. Each quote must be exact words from a Ready page.</p>
       <label>CSV file <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
       {err && <div className="error" role="alert">{err}</div>}
@@ -223,7 +223,7 @@ function ImportForm({ course, onDone }: { course: string; onDone: () => void }) 
           {job.row_errors.length > 0 && <ul>{job.row_errors.map((r) => <li key={r.row}>Line {r.row}: {r.error}</li>)}</ul>}
         </div>
       )}
-    </form>
+    </form></Fold>
   )
 }
 
@@ -235,11 +235,11 @@ function AddTopic({ course, onDone }: { course: string; onDone: () => void }) {
     try { await addConcept(course, name.trim()); setName(''); onDone() } catch (e) { setErr(msg(e)) }
   }
   return (
-    <form className="card row" onSubmit={send} aria-label="Add a topic">
-      <label>New topic <input value={name} onChange={(e) => setName(e.target.value)} /></label>
+    <Fold title="New topic"><form className="row" onSubmit={send} aria-label="Add a topic">
+      <label>Topic name <input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <button disabled={!name.trim()}>Add topic</button>
       {err && <div className="error" role="alert">{err}</div>}
-    </form>
+    </form></Fold>
   )
 }
 
@@ -278,16 +278,16 @@ export function PageCheck({ uploadId, pageId }: { uploadId?: string; pageId?: st
       <p><a href={`#/course/${up.subject_id}`}>Back to the course</a></p>
       <h1>{up.filename}</h1>
       <p>Check that the text matches the page. Fix anything that is wrong, then mark the page Ready.</p>
-      <nav className="row" aria-label="Pages">
+      <nav className="row pages" aria-label="Pages">
         {pages.map((x, i) => (
-          <button key={x.id} className={i === at ? '' : 'plain'} aria-current={i === at || undefined} onClick={() => go(i)}>
+          <button key={x.id} className="plain pg" aria-current={i === at || undefined} onClick={() => go(i)}>
             Page {x.number}{x.status === 'ready' ? ' ✓' : ''}
           </button>
         ))}
       </nav>
       {p && (
         <div className="pagecheck">
-          <div className="card">
+          <div className="card sheet">
             {p.has_image ? <img src={`/v1/pages/${p.id}/image`} alt={`Page ${p.number} of the file`} /> : <small>No picture for this page. It came from pasted text.</small>}
           </div>
           <div>
@@ -295,7 +295,7 @@ export function PageCheck({ uploadId, pageId }: { uploadId?: string; pageId?: st
             <label htmlFor="pt">Text we read from the page</label>
             <textarea id="pt" value={text} readOnly={p.status === 'ready'} onChange={(e) => setText(e.target.value)} />
             {p.status === 'ready' && <div className="note">To change a Ready page, mark it as needing checks first.</div>}
-            <div className="card preview" aria-label="Preview"><Math text={text} /></div>
+            <div className="card preview prose" aria-label="Preview"><Math text={text} /></div>
             {err && <div className="error" role="alert">{err}</div>}
             <div className="row">
               {p.status === 'ready'

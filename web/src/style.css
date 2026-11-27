@@ -181,20 +181,45 @@ main.flow { min-height:100dvh; display:flex; flex-direction:column; padding-top:
 .result button.text { margin-left:-8px; font-size:15px; font-weight:400; }
 .end { padding:24px 0 48px; }
 
-/* Screens that F9 restyles: kept working on the new tokens */
-.split { display:grid; grid-template-columns:1fr 240px; gap:16px; align-items:start; }
-.today { border-color:var(--action); background:var(--tint); }
-.pagecheck { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
-.pagecheck img { width:100%; height:auto; }
-.scroll { overflow-x:auto; }
-table { border-collapse:collapse; width:100%; min-width:560px; font-size:15px; }
-th { font-size:13px; color:var(--soft); font-weight:600; }
-th, td { text-align:left; vertical-align:top; padding:8px; border-bottom:1px solid var(--rule); }
+/* Course, page check, Week, Settings, Shared */
+.jump { position:sticky; top:0; z-index:3; display:flex; gap:4px; margin:0 -16px 8px; padding:4px 16px; background:var(--paper); border-bottom:1px solid var(--rule); }
+.jump a { display:flex; align-items:center; min-height:44px; padding:0 12px; font-size:15px; font-weight:600; border-radius:var(--r); text-decoration:none; }
+.jump a:hover { background:var(--tint); }
+section.cs > h2 { scroll-margin-top:64px; }
+section.cs > h2:first-child { margin-top:16px; }
+.topic > details { flex:1 1 100%; }
+.topic > details ul { padding-left:20px; }
+details.fold { margin-top:12px; background:var(--surface); border:1px solid var(--rule); border-radius:var(--r); }
+details.fold > summary { padding:0 16px; font-weight:600; color:var(--action); }
+details.fold[open] > summary { border-bottom:1px solid var(--rule); }
+details.fold > div, details.fold > section { padding:0 16px 16px; }
+.mistake > * { margin-top:0; margin-bottom:8px; } .mistake > :last-child { margin-bottom:0; }
+.mistake .row { justify-content:space-between; }
+.pages button.pg { min-width:44px; }
+.pages button.pg[aria-current] { background:var(--tint); }
+.pagecheck { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; margin-top:16px; }
+.pagecheck img { display:block; width:100%; height:auto; }
+.sheet { padding:8px; overflow:auto; }
+.preview.prose { margin:12px 0; }
+.steps { counter-reset:step; }
+.steps > li { counter-increment:step; display:flex; align-items:center; gap:12px; min-height:44px; }
+.steps > li::before { content:counter(step); flex:none; width:24px; height:24px; display:grid; place-items:center; font-size:13px; font-weight:600; color:var(--action); background:var(--tint); border-radius:50%; }
+section[aria-label="First steps"] button.text { margin:4px 0 0 -8px; }
+.rows > li > h3, .rows > li > form > h3 { margin-bottom:8px; }
+.rows > li > p:last-child, .rows > li > a.btn:last-child { margin-bottom:0; }
+.rows > li ul { margin:8px 0 0; padding-left:20px; }
+.days > li { padding:12px 16px; }
+.dayhead { gap:8px; margin-bottom:4px; }
+.dayhead small { margin-left:auto; }
+.days > li.today, .rows > li.today { background:var(--tint); }
+.days > li.today small { color:var(--tint-soft); }
+.days > li > small { display:block; }
 
 @media (max-width:699px) {
-  .split, .pagecheck { grid-template-columns:1fr; }
+  .pagecheck { grid-template-columns:1fr; }
 }
 @media (min-width:700px) {
+  .jump { margin:0 -24px 8px; padding:4px 24px; }
   main { max-width:728px; padding:32px 24px 64px; }
   h1 { font-size:32px; }
   .tabs { position:static; align-items:center; gap:4px; padding:8px max(24px, calc((100% - 680px) / 2)); background:transparent; border-top:0; border-bottom:1px solid var(--rule); }
