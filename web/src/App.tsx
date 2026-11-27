@@ -37,20 +37,31 @@ async function untilAwake<T>(f: () => Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/** Every screen before sign-in: the name, one line about the app, then the state. */
+function Gate({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="gate">
+      <h1>Space Repetition</h1>
+      <p className="lead">Teach a topic to an AI student. Then see what to review.</p>
+      {children}
+    </main>
+  )
+}
+
 /** Shown while the first request waits: quiet for 2 s, then says why it is slow. */
 function Waking() {
   const [slow, setSlow] = useState(false)
   useEffect(() => { const t = setTimeout(() => setSlow(true), 2000); return () => clearTimeout(t) }, [])
   return (
-    <main>
-      <h1>Space Repetition</h1>
+    <Gate>
       {slow ? (
         <div className="card" role="status">
-          <p><strong>Waking up the server...</strong></p>
-          <p>It rests when nobody is using it, so the first visit can take about a minute. You do not need to refresh.</p>
+          <p><strong>Waking up the server.</strong> This can take a minute.</p>
+          <p>It rests when nobody is using it. You do not need to refresh.</p>
+          <div className="bar" role="progressbar" aria-label="Waking up the server" />
         </div>
       ) : <p className="loading">Loading...</p>}
-    </main>
+    </Gate>
   )
 }
 
@@ -70,7 +81,7 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
     // cmd/invite prints <site>/invite#<token>; the hash keeps the token out of server logs
     const token = location.pathname === '/invite' ? location.hash.slice(1) : ''
     if (token) {
-      untilAwake(() => redeem(token), wakeMs).then(() => me()).then((u) => { history.replaceState(null, '', '/'); setUser(u) },
+      untilAwake(() => redeem(token), wakeMs).then(() => me()).then((u) => { history.replaceState(null, '', '/'); setPath(route()); setUser(u) },
         (e) => setUser(mayWake(e) ? 'down' : 'bad-link'))
     } else untilAwake(me, wakeMs).then(setUser, () => setUser((u) => (u === 'out' ? u : 'down'))) // a 401 already said 'out'
   }, [tries])
@@ -78,27 +89,25 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   if (user === null) return <Waking />
   if (user === 'down') {
     return (
-      <main>
-        <h1>Space Repetition</h1>
+      <Gate>
         <div className="card" role="alert">
           <p><strong>We could not reach the server.</strong></p>
           <p>It may still be starting up, or your connection may be off. Your work is saved.</p>
           <button onClick={() => { setUser(null); setTries((n) => n + 1) }}>Try again</button>
         </div>
-      </main>
+      </Gate>
     )
   }
   if (user === 'out' || user === 'bad-link' || user === 'deleted') {
     return (
-      <main>
-        <h1>Space Repetition</h1>
+      <Gate>
         <div className="card" role="status">
           {user === 'deleted' ? <p><strong>Your account was deleted.</strong></p>
             : user === 'bad-link'
-            ? <p><strong>This link does not work.</strong> It may have been used already. Please ask the person who sent it for a new one.</p>
+            ? <p><strong>This link does not work.</strong> It may have been cancelled or mistyped. Ask the person who sent it for a new one.</p>
             : <p><strong>You are signed out.</strong> To sign in, open the invite link you were sent.</p>}
         </div>
-      </main>
+      </Gate>
     )
   }
 
@@ -107,17 +116,17 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
 
   const start: Start = async (concept_id, name) => setSession({ id: (await startSession(concept_id)).id, concept_id, name })
   if (session) {
-    return <main><TeachFlow session={session} onExit={() => { setSession(null); location.hash = '#/' }} /></main>
+    return <main className="flow"><TeachFlow session={session} onExit={() => { setSession(null); location.hash = '#/' }} /></main>
   }
   const [page, id] = path
   return (
     <>
-      <nav className="topbar" aria-label="Main">
-        <a href="#/" aria-current={!page || undefined}>Today</a>
-        <a href="#/courses" aria-current={['courses', 'course', 'upload', 'page'].includes(page) || undefined}>Courses</a>
-        <a href="#/week" aria-current={page === 'week' || undefined}>Week</a>
-        <a href="#/settings" aria-current={page === 'settings' || undefined}>Settings</a>
-        <button className="plain" onClick={out}>Sign out</button>
+      <nav className="tabs" aria-label="Main">
+        <span className="brand">Space Repetition</span>
+        <a href="#/" aria-current={!page || undefined}><Icon d={ICON.today} />Today</a>
+        <a href="#/courses" aria-current={['courses', 'course', 'upload', 'page'].includes(page) || undefined}><Icon d={ICON.courses} />Courses</a>
+        <a href="#/week" aria-current={page === 'week' || undefined}><Icon d={ICON.week} />Week</a>
+        <a href="#/settings" aria-current={page === 'settings' || undefined}><Icon d={ICON.settings} />Settings</a>
       </nav>
       <main>
         {page === 'week' ? <Week />
@@ -126,20 +135,40 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
           : page === 'shared' ? <Shared key={id} token={id} />
           : page === 'upload' ? <PageCheck uploadId={id} />
           : page === 'page' ? <PageCheck pageId={id} />
-          : page === 'settings' ? <Settings onDeleted={() => { location.hash = ''; setUser('deleted') }} />
+          : page === 'settings' ? (
+            <>
+              <Settings onDeleted={() => { location.hash = ''; setUser('deleted') }} />
+              <section className="card">
+                <h3>Sign out</h3>
+                <p>To sign in again, open the invite link you were sent.</p>
+                <button className="plain" onClick={out}>Sign out</button>
+              </section>
+            </>
+          )
           : <TodayView start={start} user={user} />}
       </main>
     </>
   )
 }
 
-/** Start button with its own busy and error state. */
-export function StartButton({ id, name, start }: { id: string; name: string; start: Start }) {
+// Tab icons: 24 px grid, one 1.75 px round stroke. Shown on phones only.
+const ICON = {
+  today: 'M4 6l1.5 1.5L8.5 4.5M4 12l1.5 1.5L8.5 10.5M4 18l1.5 1.5L8.5 16.5M12 6h8M12 12h8M12 18h8',
+  courses: 'M12 6.5C10.5 5 8 4.5 4 4.5v13c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-13c-4 0-6.5.5-8 2zM12 6.5v13',
+  week: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+}
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+)
+
+/** Start button with its own busy and error state. `quiet` is the outlined look, for every row but the next one to do. */
+export function StartButton({ id, name, start, quiet }: { id: string; name: string; start: Start; quiet?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   return (
     <span>
-      <button disabled={busy} aria-label={`Start ${name}`}
+      <button className={quiet ? 'plain' : undefined} disabled={busy} aria-label={`Start ${name}`}
         onClick={() => { setBusy(true); setErr(''); start(id, name).catch(() => { setErr('We could not start. Please try again.'); setBusy(false) }) }}>Start</button>
       {err && <span className="error" role="alert">{err}</span>}
     </span>
@@ -172,39 +201,38 @@ function TodayView({ start, user }: { start: Start; user: User }) {
   useEffect(load, [])
   if (err) return <LoadError text={err} retry={load} />
   if (!t) return <p className="loading">Loading...</p>
+  const items = t.courses.flatMap((c) => c.items)
+  const minutes = t.courses.reduce((n, c) => n + c.minutes, 0)
   return (
     <>
-      <h1>{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h1>
+      <h1>{items.length ? `${minutes} min today, ${items.length} ${items.length === 1 ? 'topic' : 'topics'}` : 'Nothing due today'}</h1>
+      <p className="sub">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+      {t.courses.length === 0 && <p>Nothing to study today. <a href="#/courses">Add a course</a></p>}
+      {t.courses.map((c) => (
+        <section key={c.subject_id}>
+          <h2 className="group">{c.name} <small>{c.minutes} min</small></h2>
+          <ul className="rows">
+            {c.items.length === 0 && <li className="topic"><small>Nothing due in this course today.</small></li>}
+            {c.items.map((it) => <TopicRow key={it.concept_id + it.kind} it={it} start={start} quiet={it !== items[0]} />)}
+          </ul>
+        </section>
+      ))}
+      {t.study_time.length > 0 && <HoursBox rows={t.study_time} title="Study Time" />}
       <Guide user={user} />
-      <FeedbackCard />
-      <div className="split">
-        <div>
-          {t.courses.length === 0 && <p>Nothing to study today. <a href="#/courses">Add a course</a></p>}
-          {t.courses.map((c) => (
-            <details key={c.subject_id} className="folder" open>
-              <summary>{c.name} <small>{c.minutes} min</small></summary>
-              <ul className="plain">
-                {c.items.length === 0 && <li className="topic"><small>Nothing due in this course today.</small></li>}
-                {c.items.map((it) => <TopicRow key={it.concept_id + it.kind} it={it} start={start} />)}
-              </ul>
-            </details>
-          ))}
-        </div>
-        {t.study_time.length > 0 && <HoursBox rows={t.study_time} title="Study Time" />}
-      </div>
+      <details className="quiet"><summary>One question about the app (optional)</summary><FeedbackCard /></details>
     </>
   )
 }
 
-function TopicRow({ it, start }: { it: TodayItem; start: Start }) {
+function TopicRow({ it, start, quiet }: { it: TodayItem; start: Start; quiet: boolean }) {
   const due = dueText(it.due_at)
   return (
     <li className="topic">
       <div><strong>{it.concept_name}</strong>
-        <div><small>{it.kind === 'teach' ? 'Teach' : 'Recall'}, {it.minutes} min. </small>
-          <small className={due.soon ? 'soon' : ''}>{due.text}</small></div>
+        <div><span className={it.kind === 'teach' ? 'chip teach' : 'chip'}>{it.kind === 'teach' ? 'Teach' : 'Recall'}</span>
+          <small>{it.minutes} min. </small><small className={due.soon ? 'soon' : ''}>{due.text}</small></div>
         {it.reason && <div className="note">{it.reason}</div>}</div>
-      <StartButton id={it.concept_id} name={it.concept_name} start={start} />
+      <StartButton id={it.concept_id} name={it.concept_name} start={start} quiet={quiet} />
     </li>
   )
 }
