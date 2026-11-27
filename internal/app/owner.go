@@ -60,7 +60,7 @@ func (u userTeach) LoadConcept(ctx context.Context, id string) (domain.Concept, 
 	if err != nil {
 		return domain.Concept{}, nil, err
 	}
-	blocks, err := u.Store.ReadyBlocks(ctx, user, c.SubjectID)
+	blocks, err := u.ReadyBlocks(ctx, user, c.SubjectID)
 	if err != nil {
 		slog.Warn("checker sources not cut to pages", "err", err)
 		blocks = nil // every cited source stays whole
