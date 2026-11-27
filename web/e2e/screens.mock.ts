@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { addKeyIdea } from './helpers'
 
 // One mock server for the whole file, so the tests run in order and share its state.
 test.describe.configure({ mode: 'serial' })
@@ -78,7 +79,8 @@ test('upload, page Ready, add a key idea, teach, report, dispute', async ({ page
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
 })
 
-test('checker down shows Not checked and no corrections', async ({ page }) => {
+test('checker down shows Not checked and no corrections', async ({ page, request }) => {
+  await addKeyIdea(request, '00000000-0000-0000-0000-00000000f002') // Start needs a key idea
   await page.goto('/invite#demo')
   await page.getByRole('button', { name: 'Start Practice: pretend the checker is down' }).click()
   await page.getByLabel('Your explanation').fill('Some words.')

@@ -13,7 +13,7 @@ test('consent comes before first use, then the guide and the weekly question', a
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
 
   const guide = page.getByRole('region', { name: 'First steps' })
-  await expect(guide.getByRole('listitem')).toHaveCount(3)
+  await expect(guide.getByRole('listitem')).toHaveCount(2) // the mock already has a course, so the Add a course step is gone
   await guide.getByRole('button', { name: 'Got it' }).click()
   await expect(guide).toHaveCount(0)
 
