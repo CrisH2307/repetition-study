@@ -65,7 +65,21 @@ type SubjectStore interface {
 	Create(ctx context.Context, userID string, s domain.Subject) (domain.Subject, error)
 }
 
-type api struct{ Deps }
+type api struct {
+	Deps
+	// Per-user caps on the two calls that reach a model. Keyed on the user id,
+	// not the cookie: signing in again must not hand out a fresh allowance.
+	turns, finishes *limiter
+}
+
+// slowDown answers 429 and returns true when the user is over the limit.
+func (a *api) slowDown(w http.ResponseWriter, r *http.Request, l *limiter) bool {
+	if l.allow(a.uid(r)) {
+		return false
+	}
+	tooFast(w)
+	return true
+}
 
 // uid is the user a request acts as.
 func (a *api) uid(r *http.Request) string {
@@ -115,7 +129,7 @@ func NewHandler(d Deps) http.Handler {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	a := &api{Deps: d}
+	a := &api{Deps: d, turns: newLimiter(envInt("RATE_TURNS_PER_MIN", 30)), finishes: newLimiter(envInt("RATE_FINISH_PER_MIN", 6))}
 	mux := http.NewServeMux()
 	health := func(w http.ResponseWriter, r *http.Request) {
 		if d.Ping != nil {
@@ -375,6 +389,9 @@ func (a *api) turn(w http.ResponseWriter, r *http.Request) {
 		bad(w, "That is too long for one turn. Please explain in smaller pieces, up to 4,000 characters each.")
 		return
 	}
+	if a.slowDown(w, r, a.turns) {
+		return
+	}
 	if !takeTurn(r.PathValue("id")) {
 		bad(w, "This session is long enough. Press Finish.")
 		return
@@ -411,6 +428,9 @@ func (a *api) turn(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) finish(w http.ResponseWriter, r *http.Request) {
 	if !a.ownsSession(w, r) {
+		return
+	}
+	if a.slowDown(w, r, a.finishes) {
 		return
 	}
 	// Three checker calls can run past the server's 30 s write timeout, which

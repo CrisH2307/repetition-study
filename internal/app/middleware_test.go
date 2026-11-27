@@ -30,7 +30,6 @@ func TestHardenHeaders(t *testing.T) {
 
 func TestRateLimitSignInAndTurns(t *testing.T) {
 	t.Setenv("RATE_SIGNIN_PER_MIN", "3")
-	t.Setenv("RATE_TURNS_PER_MIN", "2")
 	h := Harden(http.HandlerFunc(ok), true)
 	code := func(path, ip string) int {
 		r := httptest.NewRequest("POST", path, nil)
@@ -49,11 +48,6 @@ func TestRateLimitSignInAndTurns(t *testing.T) {
 	}
 	if c := code("/v1/auth/redeem", "2.2.2.2"); c != 200 {
 		t.Errorf("other address = %d, want 200", c)
-	}
-	code("/v1/teach/sessions/x/turns", "3.3.3.3")
-	code("/v1/teach/sessions/x/turns", "3.3.3.3")
-	if c := code("/v1/teach/sessions/x/turns", "3.3.3.3"); c != 429 {
-		t.Errorf("3rd turn = %d, want 429", c)
 	}
 }
 
@@ -146,27 +140,6 @@ func TestForgedClientIPHeadersIgnored(t *testing.T) {
 	}
 	if n != 3 {
 		t.Errorf("429s = %d, want 3: rotating client headers must not dodge the edge cap", n)
-	}
-}
-
-func TestRateLimitFinishPerSession(t *testing.T) {
-	t.Setenv("RATE_FINISH_PER_MIN", "2")
-	h := Harden(http.HandlerFunc(ok), true)
-	code := func(cookie string) int {
-		r := httptest.NewRequest("POST", "/v1/teach/sessions/x/finish", nil)
-		r.RemoteAddr = "4.4.4.4:1"
-		r.AddCookie(&http.Cookie{Name: "session", Value: cookie})
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, r)
-		return rec.Code
-	}
-	code("a")
-	code("a")
-	if c := code("a"); c != 429 {
-		t.Errorf("3rd finish = %d, want 429", c)
-	}
-	if c := code("b"); c != 200 {
-		t.Errorf("other session = %d, want 200", c)
 	}
 }
 

@@ -457,6 +457,7 @@ func (okTurns) Turn(context.Context, string, string, string) (<-chan domain.Delt
 }
 
 func TestTurnTextAndCountCaps(t *testing.T) {
+	t.Setenv("RATE_TURNS_PER_MIN", "1000") // this test is about the per-session count, not the per-minute rate
 	clock := fakes.NewClock()
 	h := NewHandler(Deps{Teach: okTurns{&fakes.TeachEngine{}}, Sched: &fakes.Scheduler{Clock: clock}, Subjects: &memSubjects{}, Clock: clock})
 	long := strings.Repeat("a", maxTurnChars+1)

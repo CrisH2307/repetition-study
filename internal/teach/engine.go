@@ -68,10 +68,26 @@ type sess struct {
 	restored   bool           // finished before a restart: its report is not in memory
 }
 
+// errNoKeyIdeas refuses a topic the checker has nothing to check against. The
+// scheduler cannot grade zero key ideas, so this stops before any model call.
+var errNoKeyIdeas = &domain.UserError{Msg: "This topic has no key ideas yet. Add a key idea on the course page, then start again."}
+
+func hasRequired(c domain.Concept) bool {
+	for _, cl := range c.Claims {
+		if cl.Required {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) Start(ctx context.Context, conceptID string) (domain.TeachSession, error) {
 	c, srcs, err := e.store.LoadConcept(ctx, conceptID)
 	if err != nil {
 		return domain.TeachSession{}, err
+	}
+	if !hasRequired(c) {
+		return domain.TeachSession{}, errNoKeyIdeas
 	}
 	ts, err := e.store.StartSession(ctx, conceptID)
 	if err != nil {
@@ -280,6 +296,10 @@ func (e *Engine) Finish(ctx context.Context, sessionID string) (domain.Report, e
 	if s.restored {
 		s.mu.Unlock()
 		return domain.Report{}, errors.New("teach: session already finished")
+	}
+	if !hasRequired(s.concept) { // a session opened before Start refused such topics
+		s.mu.Unlock()
+		return domain.Report{}, errNoKeyIdeas
 	}
 	s.closed = true
 	in := domain.CheckInput{
