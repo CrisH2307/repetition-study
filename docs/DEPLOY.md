@@ -11,9 +11,9 @@ Nothing here costs money. Never paste secrets into git. You do every account ste
 - **Region.** The free service runs in the US (D17: the database was meant to be Canadian, so this is disclosed to students). Whether Render's free plan offers a Canadian region is unverified. Supabase stays the database.
 - **No shell.** Free Render has no shell. Invites and exports run from your laptop (section D).
 - **Files vanish.** Render wipes the disk on restart. The app keeps nothing on disk that must survive (PDF reading uses a temporary folder it deletes).
-- **Sign-in limit.** Render's docs do not say which header holds a visitor's address (unverified), so the API trusts none. The "edge" sign-in cap (`RATE_SIGNIN_EDGE_PER_MIN`, 120) now counts everyone together.
+- **Sign-in limit.** Render's docs do not say which header holds a visitor's address (unverified), so the API trusts none. The sign-in limit for each network address (`RATE_SIGNIN_EDGE_PER_MIN`, 120 a minute) now counts all students together.
 
-- **Database pause.** Supabase's free plan pauses a project after 7 days with little database activity (Supabase's free-plan page). Until the keep-alive check ships (issue #177), a quiet week can pause it. Once `/healthz` touches the database, that check keeps it awake. If the app says it cannot reach the database, check whether Supabase paused the project and restore it there.
+- **Database pause.** Supabase's free plan pauses a project after 7 days with little database activity (Supabase's free-plan page). `/healthz` checks the database, and a keep-alive ping runs every 3 days. Whether that stops Supabase from pausing is unverified. If the app says it cannot reach the database, check whether Supabase paused the project and restore it there.
 - **Restore window.** Supabase's docs say a paused project can be restored for 90 days or 1 year. Sources conflict (unverified). Check the dashboard.
 - **Slow first wake.** Vercel waits up to 120 seconds for the API's first reply. A cold wake (about a minute) therefore makes the student wait instead of failing.
 - **Backups.** Free-plan backups may not be downloadable (unverified). Keep using `deploy/backup.sh` from your laptop. Never upload dumps to GitHub, not even as build artifacts.
@@ -39,7 +39,7 @@ Why: Supabase's Data API can show your app's tables to anyone holding the projec
 2. Set the secrets, then check `https://repetition-study.onrender.com/healthz` says ok.
 3. Only then release qa to main. That switches Vercel to Render.
 4. Test section E on the Vercel address.
-5. Delete the Fly app yourself, last.
+5. If an old Fly app still exists, delete it yourself, last. Cris confirms it is gone.
 
 ## B. API on Render (free)
 
@@ -48,7 +48,7 @@ Why: Supabase's Data API can show your app's tables to anyone holding the projec
    - `DATABASE_URL` is the Supabase **session pooler** address: port **5432**, IPv4, ending in `?sslmode=require`. Copy it from the Connect button in Supabase (button name unverified).
    - Why not the direct address: on the free plan it is IPv6 only (Supabase docs), and Render may not reach it.
    - Why not port **6543** (transaction mode): it breaks the start-up migration lock and pgx prepared statements.
-   - `DB_MAX_CONNS`: use `5`. Supabase's pooler client limit is unverified. Read it in the Supabase dashboard and keep this number below it.
+   - `DB_MAX_CONNS`: use `4`, the value already in `render.yaml`. Supabase's pooler client limit is unverified. Read it in the Supabase dashboard and keep this number below it.
 3. The service name must be `repetition-study`, because `vercel.json` points at `https://repetition-study.onrender.com`. If Render gives another name, change both rewrites in `vercel.json` to match (and `cmd/loadtest/main_test.go`).
 4. Tables: free Render cannot run a pre-deploy command, so the image runs `migrate` each time it starts, then the API. It is safe to repeat (it skips finished migrations and takes a lock). If it fails, the service does not start and the Render log shows why.
 5. Check: `https://repetition-study.onrender.com/healthz` answers ok (the first try may take a minute).
