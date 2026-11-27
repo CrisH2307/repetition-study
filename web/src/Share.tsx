@@ -73,7 +73,7 @@ export function Shared({ token }: { token: string }) {
           )}
           <a className="btn" href={`#/course/${res.subject_id}`}>Open the course</a>
         </div>
-      ) : courses.length === 0 ? <p>Add a course first, then open this link again.</p> : (
+      ) : courses.length === 0 ? <p><a href="#/courses">Add a course</a> first, then use your browser's Back button to return to this link.</p> : (
         <div className="card">
           <label>Add to course <select value={to} onChange={(e) => setTo(e.target.value)}>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           {err && <div className="error" role="alert">{err}</div>}

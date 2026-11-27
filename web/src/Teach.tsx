@@ -19,11 +19,11 @@ export interface Session { id: string; concept_id: string; name: string }
 type Stage = { s: 'teach' } | { s: 'grade' } | { s: 'report'; r: Report; mine: Record<string, SelfRating> }
 
 /** Teach, then Self-grade, then Report. No main menu while this runs. */
-export function TeachFlow({ session, onExit }: { session: Session; onExit: () => void }) {
+export function TeachFlow({ session, onExit, onReport }: { session: Session; onExit: () => void; onReport?: () => void }) {
   const [stage, setStage] = useState<Stage>({ s: 'teach' })
   const [points, setPoints] = useState<string[]>([])
   if (stage.s === 'teach') return <Teach {...session} points={points} onSent={(t) => setPoints((p) => [...p, t])} onFinish={() => setStage({ s: 'grade' })} />
-  if (stage.s === 'grade') return <Grade {...session} points={points} onDone={(r, mine) => setStage({ s: 'report', r, mine })} />
+  if (stage.s === 'grade') return <Grade {...session} points={points} onDone={(r, mine) => { onReport?.(); setStage({ s: 'report', r, mine }) }} />
   return <ReportView r={stage.r} id={session.id} mine={stage.mine} onAgain={onExit} />
 }
 

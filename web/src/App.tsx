@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SIGNED_OUT, Today, TodayItem, User, WeekPlan, getToday, listClaims, getWeek, mayWake, me, redeem, signOut, startSession } from './api'
 import { Session, TeachFlow } from './Teach'
 import { Course, Courses, PageCheck } from './Course'
@@ -26,6 +26,7 @@ const route = () => location.hash.slice(2).split('/') // "#/course/abc" -> ["cou
 
 export type Start = (concept_id: string, name: string) => Promise<void>
 
+const PENDING_SHARE = 'sr:pending-share'
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** The API host sleeps when idle and can take about a minute to wake, so keep trying quietly for `ms`. */
@@ -70,9 +71,21 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   const [path, setPath] = useState(route)
   const [session, setSession] = useState<Session | null>(null)
   const [tries, setTries] = useState(0)
+  const sessionRef = useRef<Session | null>(null) // read inside the hashchange listener
+  const doneRef = useRef(false) // true once the report is showing: leaving then loses nothing
+  sessionRef.current = session
   useEffect(() => {
     const out = () => setUser('out')
-    const nav = () => setPath(route())
+    const nav = () => {
+      const r = route()
+      if (sessionRef.current && r[0] !== 'teach') {
+        // Back or a link while teaching: ask first, since the conversation is not saved
+        if (doneRef.current || window.confirm('Leave this session? Your conversation so far will be lost.')) { sessionRef.current = null; setSession(null); setPath(r) }
+        else history.pushState(null, '', '#/teach')
+        return
+      }
+      setPath(r)
+    }
     window.addEventListener(SIGNED_OUT, out)
     window.addEventListener('hashchange', nav)
     return () => { window.removeEventListener(SIGNED_OUT, out); window.removeEventListener('hashchange', nav) }
@@ -80,10 +93,15 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   useEffect(() => {
     // cmd/invite prints <site>/invite#<token>; the hash keeps the token out of server logs
     const token = location.pathname === '/invite' ? location.hash.slice(1) : ''
+    if (location.hash.startsWith('#/shared/')) sessionStorage.setItem(PENDING_SHARE, location.hash) // survive sign-in
+    if (location.hash === '#/teach') history.replaceState(null, '', '#/') // a reload loses the session
     if (token) {
-      untilAwake(() => redeem(token), wakeMs).then(() => me()).then((u) => { history.replaceState(null, '', '/'); setPath(route()); setUser(u) },
-        (e) => setUser(mayWake(e) ? 'down' : 'bad-link'))
-    } else untilAwake(me, wakeMs).then(setUser, () => setUser((u) => (u === 'out' ? u : 'down'))) // a 401 already said 'out'
+      untilAwake(() => redeem(token), wakeMs).then(() => me()).then((u) => {
+        const back = sessionStorage.getItem(PENDING_SHARE)
+        sessionStorage.removeItem(PENDING_SHARE)
+        history.replaceState(null, '', '/' + (back ?? '')); setPath(route()); setUser(u)
+      }, (e) => setUser(mayWake(e) ? 'down' : 'bad-link'))
+    } else untilAwake(me, wakeMs).then((u) => { sessionStorage.removeItem(PENDING_SHARE); setUser(u) }, () => setUser((u) => (u === 'out' ? u : 'down'))) // a 401 already said 'out'
   }, [tries])
 
   if (user === null) return <Waking />
@@ -114,9 +132,14 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   const out = () => signOut().finally(() => setUser('out'))
   if (user.consent_version !== CONSENT_VERSION) return <Consent user={user} onDone={() => setUser({ ...user, consent_version: CONSENT_VERSION })} onSignOut={out} />
 
-  const start: Start = async (concept_id, name) => setSession({ id: (await startSession(concept_id)).id, concept_id, name })
+  const start: Start = async (concept_id, name) => {
+    const id = (await startSession(concept_id)).id
+    doneRef.current = false
+    setSession({ id, concept_id, name })
+    location.hash = '#/teach' // one history entry for the session, so Back leaves it (after a confirm)
+  }
   if (session) {
-    return <main className="flow"><TeachFlow session={session} onExit={() => { setSession(null); location.hash = '#/' }} /></main>
+    return <main className="flow"><TeachFlow session={session} onReport={() => { doneRef.current = true }} onExit={() => { sessionRef.current = null; setSession(null); location.hash = '#/' }} /></main>
   }
   const [page, id] = path
   return (
