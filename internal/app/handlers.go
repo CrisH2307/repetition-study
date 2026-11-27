@@ -379,7 +379,9 @@ func (a *api) turn(w http.ResponseWriter, r *http.Request) {
 		bad(w, "This session is long enough. Press Finish.")
 		return
 	}
-	ch, err := a.Teach.Turn(r.Context(), r.PathValue("id"), in.Transcript, in.LaTeX)
+	// a.ctx carries the user: after a restart the engine reloads the topic and
+	// its notes as this user (userTeach.LoadConcept).
+	ch, err := a.Teach.Turn(a.ctx(r), r.PathValue("id"), in.Transcript, in.LaTeX)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -416,7 +418,7 @@ func (a *api) finish(w http.ResponseWriter, r *http.Request) {
 	// Three checker calls can run past the server's 30 s write timeout, which
 	// would drop the reply after the schedule already changed.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(75 * time.Second)) // best effort: an unwrapped writer keeps the 30 s default
-	rep, err := a.Teach.Finish(r.Context(), r.PathValue("id"))
+	rep, err := a.Teach.Finish(a.ctx(r), r.PathValue("id"))
 	if err != nil {
 		a.fail(w, r, err)
 		return

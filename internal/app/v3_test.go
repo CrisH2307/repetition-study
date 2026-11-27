@@ -425,3 +425,46 @@ func TestInterruptedUploadsFailAtStart(t *testing.T) {
 		t.Errorf("second start marked %d, want 0", n)
 	}
 }
+
+// A restart empties the engine's memory. A signed-in student's open session
+// must be rebuilt from the database as that student, so the next turn and
+// Finish still work (SEC-6: they answered 404).
+func TestSessionSurvivesRestartForSignedInStudent(t *testing.T) {
+	checker := &fakes.LLM{}
+	e := newEnv(t, &fakes.LLM{Reply: "Why do you divide by the count?"}, checker, "")
+	s := e.newStudent("Ana")
+	c := s.makeCourse("Stats", "Anamarker")
+	var ts domain.TeachSession
+	s.call("POST", "/v1/teach/sessions", fmt.Sprintf(`{"concept_id":%q}`, c.ConceptID), 201, &ts)
+	turn := func(text string) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"transcript": text})
+		rec := do(s.h, "POST", "/v1/teach/sessions/"+ts.ID+"/turns", string(body))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "event: done") {
+			t.Fatalf("turn %q: %d %s", text, rec.Code, rec.Body)
+		}
+	}
+	turn("The mean is the sum divided by the count.")
+
+	// The restart: a new engine and handler over the same database, same cookie.
+	d := Wire(e.pool, &fakes.LLM{Reply: "Can you give me an example of that?"}, checker, "", e.clock, nil)
+	s.h = signedIn{NewHandler(d), s.h.(signedIn).token}
+
+	turn("You add the numbers first.")
+	var rep domain.Report
+	s.call("POST", "/v1/teach/sessions/"+ts.ID+"/finish", "", 200, &rep)
+	if rep.Status != domain.ReportChecked || rep.Schedule == nil {
+		t.Fatalf("report %q, schedule %v: want checked with a schedule", rep.Status, rep.Schedule)
+	}
+	var seen strings.Builder
+	for _, r := range checker.Requests {
+		for _, m := range r.Messages {
+			seen.WriteString(m.Content)
+		}
+	}
+	for _, want := range []string{"sum divided by the count", "add the numbers first", "Anamarker"} {
+		if !strings.Contains(seen.String(), want) {
+			t.Errorf("the check after a restart lost %q", want)
+		}
+	}
+}
