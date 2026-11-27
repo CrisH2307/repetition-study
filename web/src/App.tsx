@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SIGNED_OUT, Today, TodayItem, User, WeekPlan, getToday, getWeek, mayWake, me, redeem, signOut, startSession } from './api'
+import { SIGNED_OUT, Today, TodayItem, User, WeekPlan, getToday, listClaims, getWeek, mayWake, me, redeem, signOut, startSession } from './api'
 import { Session, TeachFlow } from './Teach'
 import { Course, Courses, PageCheck } from './Course'
 import { Shared } from './Share'
@@ -154,13 +154,22 @@ const Icon = ({ d }: { d: string }) => (
 )
 
 /** Start button with its own busy and error state. `quiet` is the outlined look, for every row but the next one to do. */
-export function StartButton({ id, name, start, quiet }: { id: string; name: string; start: Start; quiet?: boolean }) {
+export function StartButton({ id, name, start, quiet, course }: { id: string; name: string; start: Start; quiet?: boolean; course?: string }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [noKey, setNoKey] = useState(false)
+  const go = async () => {
+    setBusy(true); setErr(''); setNoKey(false)
+    try {
+      // Finish needs at least one required key idea to grade, so do not open a session without one
+      if (!(await listClaims(id)).some((c) => c.required)) { setNoKey(true); setBusy(false); return }
+      await start(id, name)
+    } catch { setErr('We could not start. Please try again.'); setBusy(false) }
+  }
   return (
     <span>
-      <button className={quiet ? 'plain' : undefined} disabled={busy} aria-label={`Start ${name}`}
-        onClick={() => { setBusy(true); setErr(''); start(id, name).catch(() => { setErr('We could not start. Please try again.'); setBusy(false) }) }}>Start</button>
+      <button className={quiet ? 'plain' : undefined} disabled={busy} aria-label={`Start ${name}`} onClick={go}>Start</button>
+      {noKey && <span className="error" role="alert">{course ? <a href={`#/course/${course}`}>Add a key idea first</a> : 'Add a key idea first'}</span>}
       {err && <span className="error" role="alert">{err}</span>}
     </span>
   )
@@ -209,7 +218,7 @@ function TodayView({ start, user }: { start: Start; user: User }) {
         </section>
       ))}
       {t.study_time.length > 0 && <HoursBox rows={t.study_time} title="Study Time" />}
-      <Guide user={user} />
+      <Guide user={user} hasCourse={t.courses.length > 0} />
       <details className="quiet"><summary>One question about the app (optional)</summary><FeedbackCard /></details>
     </>
   )
@@ -223,7 +232,7 @@ function TopicRow({ it, start, quiet }: { it: TodayItem; start: Start; quiet: bo
         <div><span className={it.kind === 'teach' ? 'chip teach' : 'chip'}>{it.kind === 'teach' ? 'Teach' : 'Recall'}</span>
           <small>{it.minutes} min. </small><small className={due.soon ? 'soon' : ''}>{due.text}</small></div>
         {it.reason && <div className="note">{it.reason}</div>}</div>
-      <StartButton id={it.concept_id} name={it.concept_name} start={start} quiet={quiet} />
+      <StartButton id={it.concept_id} name={it.concept_name} start={start} quiet={quiet} course={it.subject_id} />
     </li>
   )
 }

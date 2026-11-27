@@ -88,7 +88,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
         <label htmlFor="ed">Your explanation</label>
         <div className="box">
           <div className={text ? 'preview' : 'preview empty'} aria-label="Preview">{text ? <Math text={text} /> : 'Your formulas appear here as you type.'}</div>
-          <textarea id="ed" value={text} onChange={(e) => setText(e.target.value)} placeholder="The tail is $P(T>t)=e^{-at}$." />
+          <textarea id="ed" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="The tail is $P(T>t)=e^{-at}$." />
           <div className="foot">
             <small>Formulas go between dollar signs, like $x^2$.</small>
             <button disabled={!!now || !text.trim()} onClick={send}>Send</button>
