@@ -92,14 +92,13 @@ func studentIP(r *http.Request) string {
 // 14). Limits per minute come from RATE_SIGNIN_PER_MIN (10, per student address from Vercel, else per
 // peer address), RATE_SIGNIN_EDGE_PER_MIN (120, per peer address; a class behind
 // one Vercel edge fits, a header-rotating direct caller does not),
-// RATE_WRITES_PER_MIN (120), RATE_TURNS_PER_MIN (30) and RATE_FINISH_PER_MIN (6),
-// all per session, and RATE_ALL_PER_MIN (600) for every /v1/ request per peer address.
+// RATE_WRITES_PER_MIN (120) per session cookie, and RATE_ALL_PER_MIN (600) for
+// every /v1/ request per peer address. Turns and Finish are capped per user in
+// the handlers (RATE_TURNS_PER_MIN 30, RATE_FINISH_PER_MIN 6), where the user is known.
 func Harden(next http.Handler, secure bool) http.Handler {
 	signin := newLimiter(envInt("RATE_SIGNIN_PER_MIN", 10))
 	edge := newLimiter(envInt("RATE_SIGNIN_EDGE_PER_MIN", 120))
 	writes := newLimiter(envInt("RATE_WRITES_PER_MIN", 120))
-	turns := newLimiter(envInt("RATE_TURNS_PER_MIN", 30))
-	finishes := newLimiter(envInt("RATE_FINISH_PER_MIN", 6))
 	all := newLimiter(envInt("RATE_ALL_PER_MIN", 600))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -129,22 +128,22 @@ func Harden(next http.Handler, secure bool) http.Handler {
 				key = hex.EncodeToString(s[:8])
 			}
 			ok = writes.allow(key)
-			if ok && strings.HasSuffix(r.URL.Path, "/turns") {
-				ok = turns.allow(key)
-			}
-			if ok && strings.HasSuffix(r.URL.Path, "/finish") {
-				ok = finishes.allow(key)
-			}
 		}
 		if !ok {
-			h.Set("Content-Type", "application/json")
-			h.Set("Retry-After", "60")
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"error":"You are going a little fast. Please wait a minute and try again."}` + "\n"))
+			tooFast(w)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// tooFast is the 429 every rate limit answers with.
+func tooFast(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Retry-After", "60")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_, _ = w.Write([]byte(`{"error":"You are going a little fast. Please wait a minute and try again."}` + "\n"))
 }
 
 // uploadGuard caps what one user can upload (gap 9) and how many PDFs are

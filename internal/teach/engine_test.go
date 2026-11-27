@@ -538,3 +538,25 @@ func TestSessionSurvivesRestart(t *testing.T) {
 		t.Fatalf("unknown id: %v", err)
 	}
 }
+
+// A topic with no required key idea has nothing to check. Start refuses it,
+// and Finish on a session opened before that rule refuses too, before the
+// checker or the scheduler runs.
+func TestNoKeyIdeasRefusedBeforeAnyCheck(t *testing.T) {
+	bare := domain.Concept{ID: "bare", SubjectID: "sub", Name: "Bare topic", Claims: []domain.Claim{{ID: "opt", Text: "optional", Required: false}}}
+	checks := 0
+	chk := checkFn(func(context.Context, domain.CheckInput) ([]domain.ClaimResult, error) { checks++; return nil, nil })
+	sch := &countSched{Scheduler: &fakes.Scheduler{}}
+	e := New(NewMemStore(nil, bare), &fakes.LLM{}, chk, sch, Options{})
+	var ue *domain.UserError
+	if _, err := e.Start(context.Background(), "bare"); !errors.As(err, &ue) {
+		t.Fatalf("Start = %v, want a UserError", err)
+	}
+	e.sessions["old"] = &sess{id: "old", concept: bare, used: map[string]bool{}}
+	if _, err := e.Finish(context.Background(), "old"); !errors.As(err, &ue) {
+		t.Fatalf("Finish = %v, want a UserError", err)
+	}
+	if checks != 0 || sch.calls.Load() != 0 {
+		t.Errorf("checker ran %d times, scheduler %d times: want 0 and 0", checks, sch.calls.Load())
+	}
+}
