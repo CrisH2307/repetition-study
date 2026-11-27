@@ -106,9 +106,8 @@ func studentIP(r *http.Request) string {
 // one Vercel edge fits, a header-rotating direct caller does not),
 // RATE_WRITES_PER_MIN (120), RATE_TURNS_PER_MIN (30) and RATE_FINISH_PER_MIN (6),
 // all per session, and RATE_ALL_PER_MIN (600) for every /v1/ request per peer address.
-// TRUSTED_PROXY_HOPS (0) picks the peer address behind our own proxies, see clientIP.
 func Harden(next http.Handler, secure bool) http.Handler {
-	hops := envInt("TRUSTED_PROXY_HOPS", 0)
+	hops := envInt("TRUSTED_PROXY_HOPS", 0) // 0: the peer address; above 0: behind our own proxies, see clientIP
 	clientIP := func(r *http.Request) string { return clientIP(r, hops) }
 	signin := newLimiter(envInt("RATE_SIGNIN_PER_MIN", 10))
 	edge := newLimiter(envInt("RATE_SIGNIN_EDGE_PER_MIN", 120))
