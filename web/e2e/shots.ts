@@ -2,7 +2,8 @@
 // Run: SHOTS=before node e2e/shots.ts  (needs `npm run dev -- --port 15180`)
 import { chromium, type Page } from '@playwright/test'
 
-const out = `../docs/design/shots/redesign-a/${process.env.SHOTS ?? 'after'}`
+// Pictures go to the ignored test-results folder. Attach them to the PR, do not commit them.
+const out = `test-results/shots/${process.env.SHOTS ?? 'after'}`
 const base = 'http://localhost:15180'
 
 // Grow the window to the whole page first, so bars pinned to the bottom sit at the bottom of the picture.
