@@ -187,7 +187,7 @@ main.flow { min-height:100dvh; display:flex; flex-direction:column; padding-top:
 .jump a:hover { background:var(--tint); }
 section.cs > h2 { scroll-margin-top:64px; }
 section.cs > h2:first-child { margin-top:16px; }
-.topic > details { flex:1 1 100%; }
+.topic > details { flex:1 1 100%; min-width:0; }
 .topic > details ul { padding-left:20px; }
 details.fold { margin-top:12px; background:var(--surface); border:1px solid var(--rule); border-radius:var(--r); }
 details.fold > summary { padding:0 16px; font-weight:600; color:var(--action); }

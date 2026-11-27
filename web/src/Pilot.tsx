@@ -40,14 +40,14 @@ export function Consent({ user, onDone, onSignOut }: { user: User; onDone: () =>
   )
 }
 
-export function Guide({ user }: { user: User }) {
+export function Guide({ user, hasCourse }: { user: User; hasCourse?: boolean }) {
   const [hidden, setHidden] = useState(() => !!flag.get(`guide:${user.id}`))
   if (hidden) return null
   return (
     <section aria-label="First steps">
       <h2>First steps</h2>
       <ol className="rows steps">
-        <li><a href="#/courses">Add a course</a></li>
+        {!hasCourse && <li><a href="#/courses">Add a course</a></li>}
         <li>Upload your notes on the course page</li>
         <li>Check each page and mark it Ready</li>
       </ol>
@@ -98,7 +98,7 @@ export function Settings({ onDeleted, onSignOut }: { onDeleted: () => void; onSi
         <li>
           <h3>Your data</h3>
           <p>One file with everything you added and every review date change.</p>
-          <a className="btn" href="/v1/me/export" download="space-repetition-data.json">Download my data</a>
+          <a className="btn" href="/v1/me/export" download="my-data.json">Download my data</a>
         </li>
         <li>
           <h3>Sign out</h3>
