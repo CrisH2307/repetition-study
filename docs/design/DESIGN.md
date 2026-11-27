@@ -63,7 +63,7 @@ There is no dark set yet.
 - **Segmented choice** (`.seg`): three equal choices in one control. Real radio buttons underneath.
 - **Meter** (`progress`): a thin 6 px bar.
 
-## Screens (done in F8)
+## Screens (F8 and F9)
 
 - **Before sign-in**: one centred column with the name, one line about the app and the state message.
 - **Today**: the headline is the minutes and the number of topics. The queue comes first, grouped by course. Only the first topic has a filled Start. Study time, first steps and the weekly question come after the queue.
@@ -71,7 +71,14 @@ There is no dark set yet.
 - **Self-grade**: one idea per row with Right, Not sure, Wrong. "Show my results" is pinned at the bottom.
 - **Report**: the date change first, then the guess line, then one row per result with the chip, what you said, the correction and the quote. "I think this check is wrong" is a text button.
 
-Course, page check, Week, Settings and Shared keep their old layout on the new tokens until F9.
+Done in F9:
+
+- **Course**: three sections in order, Topics, Notes, Mistakes, with a sticky switch of in-page links under the title. Topics and notes are `.rows`. New topic, CSV import, Share key ideas and Add notes each fold into a `details.fold` inside their section. Mistakes are stacked rows at every width (name and result chip, what you said, the quote, the page link), so there is no table and no sideways scroll.
+- **Page check**: page buttons are all outlined, the current one has the tint, so Mark Ready is the one filled button. The preview is set in the serif.
+- **Week**: hours per course as meters first, then seven day rows in one `.rows` surface. Today has the tint and a Today chip. Each planned day shows its total minutes. An empty day is one soft line.
+- **Settings**: one `.rows` surface in the order Your data, Sign out, Delete my account.
+- **Today leftovers**: First steps is a numbered three-item list with a text button "Got it" that removes it.
+- **Shared**: topics as rows, "Instructor approved" as a neutral chip (status colours are for check results only).
 
 ## Rules
 

@@ -12,8 +12,7 @@ export function ShareBox({ course }: { course: string }) {
   const link = s ? `${location.origin}/#/shared/${s.token}` : ''
   const run = async (f: () => Promise<void>) => { setErr(''); setDone(''); try { await f() } catch (e) { setErr(msg(e)) } }
   return (
-    <section className="card" aria-label="Share key ideas">
-      <h3>Share key ideas</h3>
+    <details className="fold"><summary>Share key ideas</summary><section aria-label="Share key ideas">
       <p className="note">The link has topic names and key ideas only. Your notes and quotes stay private.</p>
       {s ? (
         <>
@@ -26,7 +25,7 @@ export function ShareBox({ course }: { course: string }) {
       ) : <button onClick={() => run(async () => setS(await makeShare(course)))}>Make a link</button>}
       <div role="status">{done}</div>
       {err && <div className="error" role="alert">{err}</div>}
-    </section>
+    </section></details>
   )
 }
 
@@ -52,13 +51,15 @@ export function Shared({ token }: { token: string }) {
   return (
     <>
       <h1>{p.course_name}</h1>
-      <p>From {p.owner_name} {p.instructor && <span className="label supported">Instructor approved</span>}</p>
-      {p.concepts.map((c) => (
-        <div key={c.name} className="card">
-          <strong>{c.name}</strong>
-          <ul>{c.claims.map((k, i) => <li key={i}><Math text={k.text} /></li>)}</ul>
-        </div>
-      ))}
+      <p className="sub">From {p.owner_name} {p.instructor && <span className="chip teach">Instructor approved</span>}</p>
+      <ul className="rows">
+        {p.concepts.map((c) => (
+          <li key={c.name}>
+            <strong>{c.name}</strong>
+            <ul>{c.claims.map((k, i) => <li key={i}><Math text={k.text} /></li>)}</ul>
+          </li>
+        ))}
+      </ul>
       {p.sources.length > 0 && <p><small>Includes notes: {p.sources.join(', ')}</small></p>}
       {res ? (
         <div role="status" className="card">

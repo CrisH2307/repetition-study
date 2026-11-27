@@ -135,16 +135,7 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
           : page === 'shared' ? <Shared key={id} token={id} />
           : page === 'upload' ? <PageCheck uploadId={id} />
           : page === 'page' ? <PageCheck pageId={id} />
-          : page === 'settings' ? (
-            <>
-              <Settings onDeleted={() => { location.hash = ''; setUser('deleted') }} />
-              <section className="card">
-                <h3>Sign out</h3>
-                <p>To sign in again, open the invite link you were sent.</p>
-                <button className="plain" onClick={out}>Sign out</button>
-              </section>
-            </>
-          )
+          : page === 'settings' ? <Settings onDeleted={() => { location.hash = ''; setUser('deleted') }} onSignOut={out} />
           : <TodayView start={start} user={user} />}
       </main>
     </>
@@ -253,13 +244,18 @@ function Week() {
       <h1>{first.toLocaleDateString(undefined, md)} to {last.toLocaleDateString(undefined, md)}</h1>
       <HoursBox rows={w.courses} title="Hours per course" />
       <h2>Schedule</h2>
-      <ul className="plain">
+      <ul className="rows days">
         {w.days.map((d) => {
           const today = sameDay(new Date(d.date), now)
+          const mins = d.items.reduce((n, it) => n + it.minutes, 0)
           return (
-            <li key={d.date} className={`card${today ? ' today' : ''}`} aria-current={today ? 'date' : undefined}>
-              <strong>{new Date(d.date).toLocaleDateString(undefined, { weekday: 'long', ...md })}{today && ' (today)'}</strong>
-              {d.items.length === 0 ? <div><small>Nothing planned.</small></div> : (
+            <li key={d.date} className={`day${today ? ' today' : ''}`} aria-current={today ? 'date' : undefined}>
+              <div className="row dayhead">
+                <strong>{new Date(d.date).toLocaleDateString(undefined, { weekday: 'long', ...md })}</strong>
+                {today && <span className="chip teach">Today</span>}
+                {mins > 0 && <small>{mins} min</small>}
+              </div>
+              {d.items.length === 0 ? <small>Nothing planned.</small> : (
                 <ul>{d.items.map((it) => <li key={it.concept_id + it.kind}>{it.concept_name}: {it.kind === 'teach' ? 'teach' : 'recall'}, {it.minutes} min</li>)}</ul>
               )}
             </li>
