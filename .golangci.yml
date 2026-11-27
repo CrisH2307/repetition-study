@@ -1,0 +1,14 @@
+version: "2"
+# Small rule set. Old findings are not fixed here: `make check` passes
+# --new-from-rev so only code changed since origin/qa can fail.
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - unused
+    - ineffassign
+    - errcheck
+formatters:
+  enable:
+    - gofmt
