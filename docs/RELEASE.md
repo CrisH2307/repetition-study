@@ -34,7 +34,9 @@ It lists the waiting PRs, the verdict on each one, whether the checks are green 
 
 Do this if the live site is broken after the merge.
 
-- **Web (Vercel):** open the project's Deployments list, find the previous good deployment, and redeploy it. TODO (Cris): write the exact button names here.
-- **API (Render):** open the service's Deploys list, find the previous good deploy, and redeploy it. TODO (Cris): write the exact button names here.
-- **Database:** only goes forward. A bad migration is fixed with a new migration, or by restoring the backup from step 7 (`docs/RESTORE.md`).
+- **Web (Vercel):** open the project, then Deployments. Find the last deployment that worked and promote it or redeploy it.
+- **API (Render):** open the `repetition-study` service, then Deploys. Find the last deploy that worked and redeploy it.
+- **Cris: confirm the exact button names.** The steps above are general; the dashboard labels were not checked.
+- **Database:** only goes forward. A bad migration is fixed with a new migration, or by restoring the backup from step 7 (`docs/RESTORE.md`). A restore over the live database is Cris's decision.
+- The full steps are also in `docs/DEPLOY.md`, section G.
 - After a rollback, check `/healthz` and repeat the smoke test in step 11.
