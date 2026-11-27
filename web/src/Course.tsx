@@ -140,7 +140,7 @@ function Card({ c, course, start, onChange }: { c: StudyCard; course: string; st
       <div><strong>{c.name}</strong>
         <div><small>Recall: {pct(c.recall, 'no reviews yet')}. Explanation: {pct(c.explanation, 'not taught yet')}.</small></div>
         {c.next_due && <div><small>Next review {new Date(c.next_due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</small></div>}</div>
-      <StartButton id={c.concept_id} name={c.name} start={start} />
+      <StartButton id={c.concept_id} name={c.name} start={start} quiet />
       <details>
         <summary>Key ideas ({c.claims.length})</summary>
         <ul>{c.claims.map((k) => <li key={k.id}><Math text={k.text} /> <small>({k.locator}{k.required ? '' : ', optional'})</small></li>)}</ul>
