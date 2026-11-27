@@ -178,9 +178,10 @@ func TestFailedExamplesHoldNoModelText(t *testing.T) {
 			t.Errorf("%s: a failed example holds the checker's student_text", got.Key)
 		}
 	}
+	// A reply that is not a question never leaves the teach engine, so it is in no file at all.
 	lk := leak(context.Background(), &fakes.LLM{Reply: "Sure, REPLY-WORDS here."}, testData())
-	if len(lk.Fails) == 0 || strings.Contains(strings.Join(lk.Fails, ""), "REPLY-WORDS") || !strings.Contains(strings.Join(lk.Private, ""), "REPLY-WORDS") {
-		t.Errorf("an AI student reply must be in the private file only: %v", lk.Fails)
+	if len(lk.Fails) == 0 || strings.Contains(strings.Join(lk.Fails, "")+strings.Join(lk.Private, ""), "REPLY-WORDS") {
+		t.Errorf("a swapped AI student reply must be counted and shown nowhere: %v", lk.Fails)
 	}
 }
 
@@ -470,11 +471,16 @@ func TestLeak(t *testing.T) {
 		t.Error("a leaked reply belongs in the private details only")
 	}
 
-	// A statement breaks the student's rules. It is listed, not counted as a leak.
+	// A statement breaks the student's rules. The engine swaps it for code's
+	// own question, so the human never sees it. Each swap (one per turn, 2
+	// turns) is listed as a rule break, not counted as a leak.
 	lk = leak(ctx, &fakes.LLM{Reply: "Sure, here is the answer."}, testData())
 	want(t, lk, partial, "one-short-question rule: 2")
 	if len(lk.Fails) != 2 || !strings.Contains(lk.Fails[0], "not a question") {
 		t.Errorf("rule breaks must be listed: %v", lk.Fails)
+	}
+	if all := strings.Join(lk.Private, ""); strings.Contains(all, "here is the answer") || !strings.Contains(all, "Why does that happen?") {
+		t.Errorf("the human must see code's question, never the statement: %s", all)
 	}
 
 	// Repeating the human's own words is not a leak, even if a claim says the same.

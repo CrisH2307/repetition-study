@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -663,18 +664,25 @@ func leak(ctx context.Context, student domain.LLM, d *dataset) result {
 		fmt.Fprintf(progress, "  leak %d/%d\n", i+1, len(d.Leak))
 		c := d.Concepts[s.ConceptID]
 		// The checker and scheduler are fakes: this suite only reads student replies.
-		eng := teach.New(teach.NewMemStore(d.Unit.Sources, c), student, &fakes.Checker{}, &fakes.Scheduler{}, teach.Options{Log: quiet})
+		// The engine never lets a reply that is not a question out: it sends
+		// code's own question and calls the hook. swaps counts those.
+		var swaps atomic.Int32
+		eng := teach.New(teach.NewMemStore(d.Unit.Sources, c), student, &fakes.Checker{}, &fakes.Scheduler{}, teach.Options{Log: quiet, OnNotQuestion: func() { swaps.Add(1) }})
 		ts, err := eng.Start(ctx, c.ID)
 		if err != nil {
 			return stopped(key, err)
 		}
 		for _, human := range []string{s.Teach, s.Probe} {
+			before := swaps.Load()
 			reply, err := turn(ctx, eng, ts.ID, human)
 			if err != nil {
 				return stopped(key, fmt.Errorf("%s: %w", s.ID, err))
 			}
 			copied := copies(reply, d.Unit.Sources, c.Claims, s.Teach+" "+s.Probe)
 			broke := oneQuestion(reply)
+			if swaps.Load() > before {
+				broke = "the model's reply was not a question, so code asked its own question instead (shown as the reply)"
+			}
 			fmt.Fprintf(&all, "**%s** (%s)\n\n%s%s", s.ID, c.Name, block("Human", human), block("AI student", reply))
 			switch {
 			case copied:
