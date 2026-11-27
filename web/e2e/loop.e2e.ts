@@ -57,9 +57,9 @@ async function teach(page: Page, base: string, topic: string) {
   await page.getByLabel('Your explanation').fill('The minimum of two exponentials with rates $a$ and $b$ has rate $a-b$.')
   await expect(page.locator('.preview .katex').first()).toBeVisible()
   await page.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.locator('.question .katex, .question')).toContainText('The AI student asks:')
+  await expect(page.locator('.question').last()).toContainText('AI student')
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled() // textarea cleared after the turn
-  await page.getByRole('button', { name: 'I am done, check my explanation' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByLabel('Right').first().check()
   await page.getByRole('button', { name: 'Show my results' }).click()
 }
@@ -67,8 +67,8 @@ async function teach(page: Page, base: string, topic: string) {
 test('typed loop shows before and after review dates', async ({ page }) => {
   await teach(page, 'http://localhost:15173', 'Exponential races')
   await expect(page.getByText('Next review:')).toBeVisible()
-  await expect(page.locator('.card s')).toBeVisible() // crossed-out date before
-  await expect(page.locator('.card strong')).toBeVisible() // date after
+  await expect(page.locator('.outcome s')).toBeVisible() // crossed-out date before
+  await expect(page.locator('.outcome strong')).toBeVisible() // date after
   await expect(page.getByText('Not checked yet.')).toHaveCount(0)
 })
 
