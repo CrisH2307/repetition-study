@@ -43,10 +43,11 @@ func main() {
 		port = "8080"
 	}
 	srv.Addr = ":" + port
-	srv.Handler = app.Harden(srv.Handler, os.Getenv("COOKIE_SECURE") != "false")
+	// Harden goes outside the web files too, so every reply has the security headers.
 	if dir := os.Getenv("WEB_DIR"); dir != "" {
 		srv.Handler = withWeb(srv.Handler, dir)
 	}
+	srv.Handler = app.Harden(srv.Handler, os.Getenv("COOKIE_SECURE") != "false")
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
