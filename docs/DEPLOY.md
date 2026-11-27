@@ -97,3 +97,14 @@ Sign in with the invite link, open a study chat, and watch the AI student's repl
 2. Root Directory: the repo root. Framework Preset: Other. `vercel.json` sets build, output and the API address.
 3. Production branch: `main`.
 4. Deploy. Open the Vercel URL. `/healthz` should say ok (the API may need a minute to wake).
+
+## G. Rollback
+
+Use this if the live site is broken after a release. The full release steps are in `docs/RELEASE.md`.
+
+1. **Web (Vercel):** open the project, then Deployments. Find the last deployment that worked. Promote it or redeploy it.
+2. **API (Render):** open the `repetition-study` service, then Deploys. Find the last deploy that worked and redeploy it. Wait for `/healthz` to say ok.
+3. **Database:** it does not roll back. Fix a bad migration with a new one, or restore a backup (`docs/RESTORE.md`). A restore over the live database is Cris's decision.
+4. Check `https://repetition-study.onrender.com/healthz`, then run the smoke test in `docs/RELEASE.md`, step 11.
+
+**Cris: confirm the exact button names** on Vercel and Render. They were not checked here.
