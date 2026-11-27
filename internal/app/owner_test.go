@@ -118,11 +118,11 @@ func TestQuotesVerifyAgainstTrimmedText(t *testing.T) {
 	claim := anchored("c1", "u", "u-b10")
 	scoped := scopeSources([]domain.Claim{claim}, []domain.Source{s}, blocks)
 	run := func(quote string) domain.ClaimResult {
-		reply := fmt.Sprintf(`{"results":[{"claim_id":"c1","student_text":"wrong","label":"contradicted",
+		reply := fmt.Sprintf(`{"results":[{"claim_id":"c1","student_text":"that is wrong","label":"contradicted",
 			"citation":{"source_id":"u","quote":%q,"locator":"p"},"correction":"Fix it."}]}`, quote)
 		ck := &checker.Checker{LLM: &replyLLM{reply: reply}, Votes: 1}
 		res, err := ck.Check(context.Background(), domain.CheckInput{
-			Concept: domain.Concept{Name: "t", Claims: []domain.Claim{claim}}, Sources: scoped, Transcript: "wrong"})
+			Concept: domain.Concept{Name: "t", Claims: []domain.Claim{claim}}, Sources: scoped, Transcript: "that is wrong"})
 		if err != nil || len(res) != 1 {
 			t.Fatalf("check: %v %v", err, res)
 		}
