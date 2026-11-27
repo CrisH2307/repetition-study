@@ -18,10 +18,10 @@ scripts/unit.sh P0-CITE
 | 2. Branch | Agent | From `qa`, named in `.claude/boundaries.json` |
 | 3. Build | Agent | Small commits, tests, `impl-log.md` updated |
 | 4. PR into `qa` | Agent | `gh pr create --base qa`, same labels as the issue, body "Closes #n", tests run, what is unverified. Agents never merge |
-| 5. Review | Main agent | Diff stays in its files, tests pass, `/code-review` for risky units. Result left as a PR comment |
+| 5. Verify | A fresh session that did not write the PR | Runs `/verify-pr <PR>` (`.claude/skills/verify-pr/SKILL.md`): `make check`, the app when `web/` changed, then one VERDICT comment (PASS, PASS+NOTES or FAIL) for the PR head. A new push makes it STALE and it is run again. The author never verifies its own PR |
 | 6. Merge into `qa` | Cris | Use "Create a merge commit", not squash, once checks are green |
 | 7. Test on `qa` | Dino | Follows `docs/TESTING.md`. Each problem becomes a bug issue |
-| 8. Release | Cris | PR from `qa` into `main` after Dino reports a pass |
+| 8. Release | Cris | PR from `qa` into `main` after Dino reports a pass. Follow `docs/RELEASE.md` (start with `scripts/release_check.sh`) |
 
 Nobody pushes straight to `qa` or `main`. The project hook blocks agents from doing so, and from merging PRs.
 
@@ -57,3 +57,7 @@ Ways to spend fewer tokens: give each agent only its own prompt and the files it
 ## What models do inside the product
 
 The bake-off (P0-LLM and P0-GATE) decides these. Do not hard-code a model in code. Model ids and prices live in config.
+
+## Stack
+
+Go backend (net/http, pgx, SSE), Postgres, go-fsrs, GPT 6 Luna via OpenRouter for the student and the checker (D22). Python only in `scripts/parse_pdf.py`, outside the request path. React, Vite, TypeScript and KaTeX for the web UI. The "UI deferred" rule is lifted for the MVP (DECISIONS D8).
