@@ -219,7 +219,7 @@ function ImportForm({ course, onDone }: { course: string; onDone: () => void }) 
       <button disabled={!file || running}>{running ? 'Importing...' : 'Import'}</button>
       {job && !running && (
         <div role="status">
-          <p>{job.status === 'failed' ? 'The import failed. ' : ''}{job.rows_imported} of {job.rows_total} rows imported.</p>
+          <p>{job.status === 'failed' ? 'The import failed. Check the file and try again. ' : ''}{job.rows_imported} of {job.rows_total} rows imported.</p>
           {job.row_errors.length > 0 && <ul>{job.row_errors.map((r) => <li key={r.row}>Line {r.row}: {r.error}</li>)}</ul>}
         </div>
       )}

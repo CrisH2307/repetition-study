@@ -12,7 +12,7 @@ Checked against the code on branch `chore/load-security` on 2026-11-16. Each lin
 | 6 | Isolation between users | pass | Tests `TestIsolation`, `TestIsolationV4`, `TestOtherUsersCourse`, `TestCourseLoopAndIsolation`. Unverified: no test was written for every route. |
 | 7 | Secrets in git | pass | `.env` is gitignored; keys come from the environment; a search for `sk-or-`, `sk_live`, `sk_test`, `whsec_`, `AKIA`, private keys found none outside docs. |
 | 8 | Request body limits | pass | Sign-in body 1 KB, other JSON 1 MiB, upload 20 MB plus form overhead, PDF must start with `%PDF-`. |
-| 9 | Upload count and disk | pass | Fixed in P3-HARDEN. Per user: 20 uploads a day, 2 reading at once, 200 MB total (env `UPLOADS_PER_DAY`, `UPLOADS_READING_AT_ONCE`, `UPLOADS_TOTAL_MB`); 429 with plain words. Counts are in memory and reset on restart. Test `TestUploadGuard` |
+| 9 | Upload count and disk | pass | Fixed in P3-HARDEN. Per user: 20 uploads a day, 2 reading at once, total upload size from `UPLOADS_TOTAL_MB` (code default 200 MB; `render.yaml` sets 40 MB) (env `UPLOADS_PER_DAY`, `UPLOADS_READING_AT_ONCE`, `UPLOADS_TOTAL_MB`); 429 with plain words. Counts are in memory and reset on restart. Test `TestUploadGuard` |
 | 10 | Poppler time limits | pass | `pdftotext` 60 s, each `pdftoppm` page 30 s, whole read 10 min, 200 page cap (`internal/course/pdf.go`). |
 | 11 | Poppler load | pass | Fixed in P3-HARDEN. A global queue allows `POPPLER_CONCURRENT` (2) reads at once; the rest wait with status reading. No per-process memory limit. Covered by the semaphore in `readUpload`; unverified under real load |
 | 12 | Container user | pass | Image runs as non-root `USER app`. |
@@ -34,7 +34,7 @@ Checked against `origin/qa` (commit fcdb6c3) on 2026-11-26. All 17 are gaps toda
 | S2 | "Correct" needs no quote; `student_text` not compared | gap | F1 | `internal/checker/verify.go` |
 | S3 | Finish can run past the 30 s write timeout (not reproduced live) | gap | F3 | `internal/app/wire.go` |
 | S4 | Shared pack text trusted in prompts | gap | F1, F4, F6 | `internal/share/share.go` |
-| S5 | No cap on turn size or turns per session | gap | F3 | `internal/teach/engine.go` |
+| S5 | Turn size and turns per session | pass | 30 turns per session (`maxTurns`); request body 1 MiB | `internal/app/handlers.go` |
 | S6 | Finish has no own rate limit | gap | F3 | `internal/app/middleware.go` |
 | S7 | Write limiter keys on raw cookie; GET not limited | gap | F3 | `internal/app/middleware.go` |
 | S8 | Web HTML has no CSP or other headers | gap | F5 | `vercel.json` |
