@@ -151,12 +151,12 @@ func TestProbeOrder(t *testing.T) {
 	}
 }
 
-func TestReplyCappedAtTwoSentences(t *testing.T) {
+func TestReplyCappedAtOneQuestion(t *testing.T) {
 	llm := &fakes.LLM{Reply: "Why does flux decay? And how fast is it? Also tell me more. Now."}
 	e, _, st := newEngine(t, llm, &fakes.Checker{}, Options{})
 	s, _ := e.Start(context.Background(), conceptID)
 	got := drain(t, must(e.Turn(context.Background(), s.ID, "flux decays", "")))
-	if got != "Why does flux decay? And how fast is it?" {
+	if got != "Why does flux decay?" {
 		t.Fatalf("got %q", got)
 	}
 	time.Sleep(20 * time.Millisecond)
@@ -369,15 +369,16 @@ func TestTopicNameIsFencedNotInSystem(t *testing.T) {
 	}
 }
 
-// A reply that is not a question never reaches the human: code's own question
-// is sent and saved instead, and the swap is logged. A question passes unchanged.
+// Only one question, one sentence, ever reaches the human. A reply with no
+// question is replaced by code's own question and the swap is logged. A
+// statement next to a question is dropped (SEC-7: "fact. question?" used to
+// pass whole). A lone question passes unchanged.
 func TestReplyThatIsNotAQuestionIsReplaced(t *testing.T) {
 	for _, tc := range []struct{ reply, want string }{
 		{"Actually the correct value is 100 degrees.", generic[0]},
 		{"That is wrong. Flux rises, it does not decay. Do you see?", generic[0]}, // the question is past the 2 sentence cap
 		{"Sure! Here is the definition: flux is a field", generic[0]},
 		{"What do you mean by flux?", "What do you mean by flux?"},
-		{"I only know what you taught me. Can you give an example?", "I only know what you taught me. Can you give an example?"},
 		{"**Why does it decay?**", "**Why does it decay?**"},
 	} {
 		buf := &lockedBuf{}
@@ -396,6 +397,56 @@ func TestReplyThatIsNotAQuestionIsReplaced(t *testing.T) {
 			t.Errorf("reply %q: saved %q, want %q", tc.reply, saved, tc.want)
 		}
 		st.mu.Unlock()
+	}
+}
+
+// A statement beside the question never reaches the human or the store, and
+// that is logged, but it does not count as "not a question".
+func TestStatementBesideTheQuestionIsDropped(t *testing.T) {
+	for _, tc := range []struct{ reply, want string }{
+		{"Water actually boils at 100 degrees Celsius at sea level. Does that make sense?", "Does that make sense?"},
+		{"I only know what you taught me. Can you give an example?", "Can you give an example?"},
+		{"Why does it decay? It decays because flux leaks.", "Why does it decay?"},
+		{"Flux is 3.5 units. Why 3.5 and not 4?", "Why 3.5 and not 4?"},
+	} {
+		buf := &lockedBuf{}
+		notQ := 0
+		e, _, st := newEngine(t, &fakes.LLM{Reply: tc.reply}, &fakes.Checker{}, Options{Log: slog.New(slog.NewTextHandler(buf, nil)), OnNotQuestion: func() { notQ++ }})
+		s, _ := e.Start(context.Background(), conceptID)
+		got := drain(t, must(e.Turn(context.Background(), s.ID, "flux decays", "")))
+		if got != tc.want {
+			t.Errorf("reply %q: human saw %q, want %q", tc.reply, got, tc.want)
+		}
+		if !strings.Contains(buf.String(), "sent only the question") || notQ != 0 {
+			t.Errorf("reply %q: want the trim logged and no not-a-question count, got count %d, log %q", tc.reply, notQ, buf.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+		st.mu.Lock()
+		if saved := st.Assistant[s.ID][1]; saved != tc.want {
+			t.Errorf("reply %q: saved %q, want %q", tc.reply, saved, tc.want)
+		}
+		st.mu.Unlock()
+	}
+}
+
+func TestOneQuestion(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                               "",
+		"No question here.":              "",
+		"Why?":                           "Why?",
+		"  Why does it decay?  ":         "Why does it decay?",
+		"A fact. Why?":                   "Why?",
+		"Why? A fact.":                   "Why?",
+		"First? Second?":                 "First?",
+		"A fact! Really?":                "Really?",
+		"He said \"why?\" and left.":     "",
+		"\u201cWhy does it decay?\u201d": "\u201cWhy does it decay?\u201d",
+		"The answer is 100\nRight?":      "Right?", // a line break ends a sentence too
+		"A fact...  Why?":                "Why?",
+	} {
+		if got := oneQuestion(in); got != want {
+			t.Errorf("oneQuestion(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

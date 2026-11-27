@@ -79,17 +79,42 @@ func oneLine(s string, max int) string {
 }
 
 // generic holds code's own questions. They are the probe when there is no
-// hint, and the reply itself when the model's reply is not a question.
+// hint, and the reply itself when the model's reply holds no question.
 var generic = []string{"Why does that happen?", "Can you give me an example of that?"}
 
 func genericQuestion(turnNo int) string { return generic[(turnNo-1)%len(generic)] }
 
-// isQuestion is the code check on a student reply: it must end with a question
-// mark (closing quotes or markdown stars after it are allowed).
-// ponytail: this cannot see a fact stated before the question; the prompt and
-// the leak suite cover that, a claim matcher would be the upgrade.
-func isQuestion(reply string) bool {
-	return strings.HasSuffix(strings.TrimRight(reply, " \t\n\"'*)\u201d\u2019"), "?")
+// isQuestion reports whether one sentence ends with a question mark (closing
+// quotes or markdown stars after it are allowed).
+func isQuestion(sentence string) bool {
+	return strings.HasSuffix(strings.TrimRight(sentence, " \t\n\"'*)\u201d\u2019"), "?")
+}
+
+// oneQuestion is the code check on a student reply. It returns the first
+// sentence of the reply that is a question, or "" if there is none. Every
+// other sentence is dropped, so "The answer is 100. Does that make sense?"
+// reaches the human as "Does that make sense?" and the stated fact does not.
+// A sentence ends at . ? or ! followed by whitespace, or at a line break.
+// ponytail: a fact packed inside the question itself ("Isn't it 100?") still
+// passes; the prompt and the leak suite cover that, a claim matcher would be
+// the upgrade.
+func oneQuestion(reply string) string {
+	for _, line := range strings.FieldsFunc(reply, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		start, pending := 0, false
+		for i, r := range line {
+			if pending && unicode.IsSpace(r) {
+				if s := strings.TrimSpace(line[start:i]); isQuestion(s) {
+					return s
+				}
+				start = i
+			}
+			pending = strings.ContainsRune(".?!", r)
+		}
+		if s := strings.TrimSpace(line[start:]); isQuestion(s) {
+			return s
+		}
+	}
+	return ""
 }
 
 // pickProbe is plain code: a contradicted claim's hint, then a partial claim's

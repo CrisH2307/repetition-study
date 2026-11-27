@@ -189,10 +189,11 @@ func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) 
 	return out, nil
 }
 
-// forward holds the reply, caps it at 2 sentences and sends it only if it is
-// a question. Any other reply (an answer, a correction, nothing) is replaced
-// by code's own question, so the student rule does not depend on the model
-// obeying. The text goes out as one token event and is saved.
+// forward holds the reply, caps it at 2 sentences and sends only its first
+// question, one sentence. A statement before or after that question is
+// dropped. A reply with no question (an answer, a correction, nothing) is
+// replaced by code's own question, so the student rule does not depend on the
+// model obeying. The text goes out as one token event and is saved.
 func (e *Engine) forward(ctx context.Context, cancel context.CancelFunc, s *sess, n int, began time.Time, up <-chan domain.Delta, out chan<- domain.Delta) {
 	defer close(out)
 	defer cancel()
@@ -217,17 +218,20 @@ func (e *Engine) forward(ctx context.Context, cancel context.CancelFunc, s *sess
 		for range up {
 		}
 	}()
-	d := domain.Delta{Text: strings.TrimSpace(reply.String())}
+	full := strings.TrimSpace(reply.String())
+	d := domain.Delta{Text: oneQuestion(full)}
 	switch {
 	case streamErr != nil:
 		e.opt.Log.Warn("student stream failed", "session", s.id, "turn", n, "err", streamErr)
 		d = domain.Delta{Err: streamErr}
-	case !isQuestion(d.Text):
-		e.opt.Log.Warn("student reply was not a question, sent code's question", "session", s.id, "turn", n, "reply_runes", len([]rune(d.Text)))
+	case d.Text == "":
+		e.opt.Log.Warn("student reply was not a question, sent code's question", "session", s.id, "turn", n, "reply_runes", len([]rune(full)))
 		d.Text = genericQuestion(n)
 		if e.opt.OnNotQuestion != nil {
 			e.opt.OnNotQuestion()
 		}
+	case d.Text != full:
+		e.opt.Log.Warn("student reply said more than one question, sent only the question", "session", s.id, "turn", n, "dropped_runes", len([]rune(full))-len([]rune(d.Text)))
 	}
 	select {
 	case out <- d:
