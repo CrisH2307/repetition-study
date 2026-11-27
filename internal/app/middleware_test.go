@@ -174,3 +174,65 @@ func TestRateLimitAllRequestsPerPeer(t *testing.T) {
 		t.Errorf("/healthz = %d, want 200 (not under /v1/)", rec.Code)
 	}
 }
+
+// With TRUSTED_PROXY_HOPS=1 the address our own proxy appended (the rightmost
+// X-Forwarded-For entry) is the key. One caller's flood no longer locks out
+// everyone behind the same proxy (SEC-1), and a made up leftmost entry is ignored.
+func TestPeerCapBehindTrustedProxy(t *testing.T) {
+	t.Setenv("RATE_ALL_PER_MIN", "3")
+	t.Setenv("TRUSTED_PROXY_HOPS", "1")
+	h := Harden(http.HandlerFunc(ok), true)
+	code := func(xff ...string) int {
+		r := httptest.NewRequest("GET", "/v1/me", nil)
+		r.RemoteAddr = "10.0.0.1:4000" // the proxy: the same for every caller
+		for _, v := range xff {
+			r.Header.Add("X-Forwarded-For", v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	for i := 0; i < 3; i++ {
+		// The attacker rotates the leftmost entry; the proxy still appends 6.6.6.6.
+		if c := code(fmt.Sprintf("1.2.3.%d, 6.6.6.6", i)); c != 200 {
+			t.Fatalf("request %d: %d", i, c)
+		}
+	}
+	if c := code("9.9.9.9, 6.6.6.6"); c != 429 {
+		t.Errorf("4th request from one address with a made up leftmost entry = %d, want 429", c)
+	}
+	if c := code("9.9.9.9", "6.6.6.6"); c != 429 {
+		t.Errorf("the same address over two header lines = %d, want 429", c)
+	}
+	if c := code("7.7.7.7"); c != 200 {
+		t.Errorf("another caller behind the same proxy = %d, want 200", c)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	req := func(xff string) *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = "10.0.0.1:4000"
+		if xff != "" {
+			r.Header.Set("X-Forwarded-For", xff)
+		}
+		return r
+	}
+	for _, c := range []struct {
+		xff  string
+		hops int
+		want string
+	}{
+		{"1.1.1.1, 2.2.2.2", 0, "10.0.0.1"}, // off by default: no header is read
+		{"1.1.1.1, 2.2.2.2", 1, "2.2.2.2"},
+		{"1.1.1.1, 2.2.2.2, 3.3.3.3", 2, "2.2.2.2"},
+		{"2.2.2.2", 2, "10.0.0.1"},            // fewer entries than proxies: fall back
+		{"", 1, "10.0.0.1"},                   // no header: fall back
+		{"1.1.1.1, not-an-ip", 1, "10.0.0.1"}, // malformed: fall back
+		{"1.1.1.1, 2001:db8::1", 1, "2001:db8::1"},
+	} {
+		if got := clientIP(req(c.xff), c.hops); got != c.want {
+			t.Errorf("clientIP(%q, %d) = %q, want %q", c.xff, c.hops, got, c.want)
+		}
+	}
+}

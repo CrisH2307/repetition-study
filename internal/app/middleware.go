@@ -66,11 +66,23 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
-// clientIP is the address of the peer that opened the connection. No client
-// header is trusted: Render's docs do not say which header carries the real
-// address (unverified), and forwarding headers can be set by any caller. On
-// Render this is Render's proxy, so the edge cap is shared by all callers.
-func clientIP(r *http.Request) string {
+// clientIP is the address of the peer that opened the connection, which is
+// the only address no caller can fake. Behind a proxy that is the proxy, so
+// every caller would share one bucket and one flood would lock out everyone.
+// hops > 0 (TRUSTED_PROXY_HOPS) says that many proxies of ours sit in front and
+// each appends the address it saw to X-Forwarded-For: the entry hops from the
+// right was written by our own proxy, so a caller cannot choose it. Entries
+// further left, the leftmost included, come from the caller and are never used.
+// A missing or malformed entry falls back to the peer address.
+func clientIP(r *http.Request, hops int) string {
+	if hops > 0 {
+		parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if len(parts) >= hops {
+			if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-hops])); ip != nil {
+				return ip.String()
+			}
+		}
+	}
 	h, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -96,6 +108,8 @@ func studentIP(r *http.Request) string {
 // every /v1/ request per peer address. Turns and Finish are capped per user in
 // the handlers (RATE_TURNS_PER_MIN 30, RATE_FINISH_PER_MIN 6), where the user is known.
 func Harden(next http.Handler, secure bool) http.Handler {
+	hops := envInt("TRUSTED_PROXY_HOPS", 0) // 0: the peer address; above 0: behind our own proxies, see clientIP
+	clientIP := func(r *http.Request) string { return clientIP(r, hops) }
 	signin := newLimiter(envInt("RATE_SIGNIN_PER_MIN", 10))
 	edge := newLimiter(envInt("RATE_SIGNIN_EDGE_PER_MIN", 120))
 	writes := newLimiter(envInt("RATE_WRITES_PER_MIN", 120))

@@ -33,3 +33,10 @@ services:
         value: "40"
       - key: GOMEMLIMIT
         value: 400MiB
+      # Rate limits use the address Render's proxy appended to X-Forwarded-For (the
+      # rightmost entry), not the proxy's own address, which every caller shares.
+      # Unverified: that Render appends exactly one entry. To check after a deploy,
+      # send one request with a made up X-Forwarded-For and confirm the limit still
+      # follows your real address. Remove this line to go back to the peer address.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
