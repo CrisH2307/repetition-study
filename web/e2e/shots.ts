@@ -1,13 +1,19 @@
-// Not a test: walks every screen on the mock API and saves screenshots for the UX-POLISH PR.
-// Run: SHOTS=before npx tsx e2e/shots.ts  (needs `npm run dev -- --port 15180`)
-import { chromium, Page } from '@playwright/test'
+// Not a test: walks every screen on the mock API and saves screenshots for a design PR.
+// Run: SHOTS=before node e2e/shots.ts  (needs `npm run dev -- --port 15180`)
+import { chromium, type Page } from '@playwright/test'
 
-const out = `../rpi/UX-POLISH/shots/${process.env.SHOTS ?? 'after'}`
+// Pictures go to the ignored test-results folder. Attach them to the PR, do not commit them.
+const out = `test-results/shots/${process.env.SHOTS ?? 'after'}`
 const base = 'http://localhost:15180'
 
+// Grow the window to the whole page first, so bars pinned to the bottom sit at the bottom of the picture.
 async function snap(p: Page, name: string) {
-  await p.waitForTimeout(300)
-  await p.screenshot({ path: `${out}-${name}.png`, fullPage: true })
+  await p.waitForTimeout(800)
+  const size = p.viewportSize()!
+  const h = await p.evaluate(() => document.documentElement.scrollHeight)
+  await p.setViewportSize({ width: size.width, height: Math.max(size.height, h) })
+  await p.screenshot({ path: `${out}-${name}.png` })
+  await p.setViewportSize(size)
 }
 
 const b = await chromium.launch()
@@ -34,7 +40,11 @@ for (const [w, tag] of [[375, 'phone'], [1100, 'desktop']] as const) {
   await p.getByRole('button', { name: 'Start Exponential races' }).click()
   await p.getByLabel('Your explanation').fill('The minimum has rate $a-b$.'); await snap(p, `${tag}-teach`)
   await p.getByRole('button', { name: 'Send', exact: true }).click()
-  await p.getByRole('button', { name: /I am done/ }).click({ timeout: 15000 })
+  await p.getByLabel('Your explanation').fill('It is the rate of the first one to finish: $\\min(X, Y)$.')
+  await p.getByRole('button', { name: 'Send', exact: true }).click({ timeout: 15000 })
+  await p.getByLabel('Your explanation').fill('So the mean wait is $\\frac{1}{a+b}$.')
+  await p.getByRole('button', { name: 'Finish', exact: true }).waitFor(); await snap(p, `${tag}-thread`)
+  await p.getByRole('button', { name: 'Finish', exact: true }).click({ timeout: 15000 })
   await p.getByRole('radio').first().waitFor(); await snap(p, `${tag}-grade`)
   await p.getByRole('button', { name: 'Show my results' }).click()
   await p.getByRole('heading', { name: 'Your results' }).waitFor(); await snap(p, `${tag}-report`)

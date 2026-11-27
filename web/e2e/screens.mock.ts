@@ -58,11 +58,11 @@ test('upload, page Ready, add a key idea, teach, report, dispute', async ({ page
   await expect(page.locator('.preview .katex').first()).toBeVisible()
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'I am done, check my explanation' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByLabel('Right').first().check()
   await page.getByRole('button', { name: 'Show my results' }).click()
   await expect(page.getByText('Next review:')).toBeVisible()
-  await expect(page.locator('.card s')).toBeVisible()
+  await expect(page.locator('.outcome s')).toBeVisible()
   await expect(page.getByText('2 of 3 points were not right or missing.')).toBeVisible()
   await expect(page.getByText('Your guess: Right')).toBeVisible()
   await page.getByRole('button', { name: 'I think this check is wrong' }).nth(1).click()
@@ -79,7 +79,7 @@ test('checker down shows Not checked and no corrections', async ({ page }) => {
   await page.getByLabel('Your explanation').fill('Some words.')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: 'I am done, check my explanation' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByRole('button', { name: 'Show my results' }).click()
   await expect(page.getByText('Not checked yet.')).toBeVisible()
   await expect(page.getByText('Next review:')).toHaveCount(0)
@@ -105,6 +105,7 @@ test('phone width has no sideways scroll', async ({ page }) => {
 
 test('sign out, then a used link says it does not work', async ({ page }) => {
   await page.goto('/invite#demo')
+  await page.getByRole('link', { name: 'Settings' }).click() // Sign out lives in Settings
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByText('You are signed out.')).toBeVisible()
   await page.goto('/invite#used')

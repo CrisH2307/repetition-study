@@ -17,6 +17,7 @@ test('consent comes before first use, then the guide and the weekly question', a
   await guide.getByRole('button', { name: 'Got it' }).click()
   await expect(guide).toHaveCount(0)
 
+  await page.getByText('One question about the app (optional)').click() // the weekly question is one quiet line until opened
   const q = page.getByRole('form', { name: 'Weekly question' })
   await q.getByLabel(/no longer use this/).fill('Sad.')
   await q.getByRole('button', { name: 'Send' }).click()
