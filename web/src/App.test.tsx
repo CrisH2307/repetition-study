@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, dueText, mondayOf } from './App'
 import { reasonLine } from './Teach'
-import type { Report } from './api'
+import { getToday, type Report } from './api'
 
 const meOk = { id: 'u', name: 'D', time_zone: 'UTC', consent_version: 'draft-1' }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); location.hash = ''; localStorage.clear() })
@@ -15,10 +15,19 @@ const today = {
   study_time: [{ subject_id: 's', name: 'Course', hours_used: 1.2, hours_budget: 3.5, reason: 'Up 1.5 h: 3 gaps on Monday' }],
 }
 
-test('no server shows a clear message, not a blank page', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
-  render(<App />)
+test('no server shows a calm message with Try again, which retries', async () => {
+  const f = vi.fn().mockRejectedValue(new Error('down'))
+  vi.stubGlobal('fetch', f)
+  render(<App wakeMs={0} />)
   await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not reach the server/))
+  f.mockImplementation(async (url: string) => res(url.includes('/me') ? meOk : today))
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('Topic')).toBeTruthy()
+})
+
+test('a 502 from a waking host gets plain words, not a raw error', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 502 })))
+  await expect(getToday()).rejects.toThrow('The server is starting up')
 })
 
 test('a 401 shows the signed-out screen', async () => {
@@ -27,10 +36,11 @@ test('a 401 shows the signed-out screen', async () => {
   expect((await screen.findByRole('status')).textContent).toMatch(/You are signed out/)
 })
 
-test('Today shows minutes, red due date and Study Time with its reason', async () => {
+test('Today leads with the minutes and topics, marks a near due date and shows Study Time with its reason', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => res(url.includes('/me') ? meOk : today)))
   render(<App />)
   expect((await screen.findByText('Due today')).className).toBe('soon')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('15 min today, 1 topic')
   expect(screen.getByText('1.2 / 3.5 h')).toBeTruthy()
   expect(screen.getByText('Up 1.5 h: 3 gaps on Monday')).toBeTruthy()
 })
@@ -55,7 +65,8 @@ test('self-grade is saved per key idea and unchecked report says nothing changed
   expect(screen.queryByRole('navigation')).toBeNull() // no main menu while teaching
   await u.click(screen.getByText('Send'))
   await screen.findByText('Why?')
-  await u.click(screen.getByText(/I am done/))
+  expect(screen.getByText('hello')).toBeTruthy() // the thread keeps what the student sent
+  await u.click(screen.getByText('Finish'))
   await screen.findByText(/Key idea one/)
   await u.click(screen.getByRole('radio', { name: 'Wrong' }))
   await u.click(screen.getByText('Show my results'))

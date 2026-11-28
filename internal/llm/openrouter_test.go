@@ -267,3 +267,52 @@ func TestOpenRouterJSONGivesUpOnTruncatedReplies(t *testing.T) {
 		t.Errorf("attempts=%d metered=%d, want 3 and 3", n, len(o.Meter.Calls()))
 	}
 }
+
+// A vendor "openai" model (Groq) goes to its own base URL with its own key,
+// sends wire_id, and leaves out the OpenRouter-only reasoning field.
+func TestOpenAIVendorPlainChat(t *testing.T) {
+	var body string
+	srv := orServer(t, &body, func(w http.ResponseWriter) {
+		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":3,"completion_tokens":2}}`)
+	})
+	defer srv.Close()
+	const id = "groq/openai/gpt-oss-120b"
+	ms := Models{Models: map[string]ModelInfo{id: {Vendor: "openai", BaseURL: srv.URL, KeyEnv: "TEST_FREE_KEY", WireID: "openai/gpt-oss-120b"}}}
+	meter := &Meter{Models: ms}
+	t.Setenv("TEST_FREE_KEY", "")
+	if _, err := New(context.Background(), id, meter); err == nil || !strings.Contains(err.Error(), "TEST_FREE_KEY") {
+		t.Fatalf("missing key err %v", err)
+	}
+	t.Setenv("TEST_FREE_KEY", "k")
+	l, err := New(context.Background(), id, meter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct{}
+	// The checker sets req.Model to the client's own id; wire_id must still win.
+	req := orReq
+	req.Model = id
+	if err := l.JSON(context.Background(), req, &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body, "reasoning") || !strings.Contains(body, `"model":"openai/gpt-oss-120b"`) ||
+		!strings.Contains(body, `"temperature":0`) || !strings.Contains(body, `"seed":7`) || !strings.Contains(body, "json_schema") {
+		t.Fatalf("body %s", body)
+	}
+	if c := meter.Calls(); len(c) != 1 || c[0].Model != id || c[0].In != 3 {
+		t.Fatalf("calls %+v", c)
+	}
+}
+
+func TestDefaultModelsGroqEntries(t *testing.T) {
+	m := DefaultModels()
+	for _, id := range []string{"groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b"} {
+		e := m.Models[id]
+		if v, err := m.Vendor(id); err != nil || v != "openai" || e.BaseURL != "https://api.groq.com/openai/v1" || e.KeyEnv != "GROQ_API_KEY" || e.WireID != id[len("groq/"):] {
+			t.Errorf("%s: %q %v %+v", id, v, err, e)
+		}
+	}
+	if _, err := New(context.Background(), "fake", nil); err != nil {
+		t.Fatal(err)
+	}
+}

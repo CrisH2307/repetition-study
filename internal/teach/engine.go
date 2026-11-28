@@ -22,6 +22,10 @@ var (
 type Options struct {
 	CheckTimeout time.Duration // for the final check at Finish. default 60s
 	Log          *slog.Logger
+	// OnNotQuestion, when set, is called each time a student reply was not a
+	// question and code's own question was sent instead. It gets no reply text.
+	// The gate's leak suite counts with it; production leaves it nil.
+	OnNotQuestion func()
 }
 
 // Engine implements domain.TeachEngine.
@@ -33,7 +37,7 @@ type Engine struct {
 	opt     Options
 
 	mu       sync.Mutex
-	sessions map[string]*sess // ponytail: in memory, lost on restart. Persist if sessions must survive a deploy.
+	sessions map[string]*sess // a cache: a miss is rebuilt from the store (see load)
 }
 
 func New(store Store, student domain.LLM, checker domain.Checker, sched domain.SessionScheduler, opt Options) *Engine {
@@ -61,12 +65,29 @@ type sess struct {
 	latex      []string
 	used       map[string]bool
 	report     *domain.Report // latest Finish result; only a checked one is final
+	restored   bool           // finished before a restart: its report is not in memory
+}
+
+// errNoKeyIdeas refuses a topic the checker has nothing to check against. The
+// scheduler cannot grade zero key ideas, so this stops before any model call.
+var errNoKeyIdeas = &domain.UserError{Msg: "This topic has no key ideas yet. Add a key idea on the course page, then start again."}
+
+func hasRequired(c domain.Concept) bool {
+	for _, cl := range c.Claims {
+		if cl.Required {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Engine) Start(ctx context.Context, conceptID string) (domain.TeachSession, error) {
 	c, srcs, err := e.store.LoadConcept(ctx, conceptID)
 	if err != nil {
 		return domain.TeachSession{}, err
+	}
+	if !hasRequired(c) {
+		return domain.TeachSession{}, errNoKeyIdeas
 	}
 	ts, err := e.store.StartSession(ctx, conceptID)
 	if err != nil {
@@ -78,13 +99,52 @@ func (e *Engine) Start(ctx context.Context, conceptID string) (domain.TeachSessi
 	return ts, nil
 }
 
-func (e *Engine) get(id string) (*sess, error) {
+func (e *Engine) get(ctx context.Context, id string) (*sess, error) {
+	e.mu.Lock()
+	s, ok := e.sessions[id]
+	e.mu.Unlock()
+	if ok {
+		return s, nil
+	}
+	s, err := e.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	s, ok := e.sessions[id]
+	if old, ok := e.sessions[id]; ok { // another request rebuilt it first
+		return old, nil
+	}
+	e.sessions[id] = s
+	return s, nil
+}
+
+// load rebuilds a session from the store after a restart. Probes need no
+// replay: per-turn probes never use checker results (D5), so used stays empty.
+// A finished session comes back closed with no report: Finish refuses it
+// rather than check again, so labels and the schedule never change twice.
+// An unchecked Finish leaves the session active, so it can still be retried.
+func (e *Engine) load(ctx context.Context, id string) (*sess, error) {
+	l, ok := e.store.(SessionLoader)
 	if !ok {
 		return nil, fmt.Errorf("teach: unknown session %q", id)
 	}
+	saved, err := l.LoadSession(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("teach: load session %q: %w", id, err) // not-found errors keep their type, so the API still answers 404
+	}
+	c, srcs, err := e.store.LoadConcept(ctx, saved.ConceptID)
+	if err != nil {
+		return nil, err
+	}
+	s := &sess{id: id, concept: c, sources: srcs, used: map[string]bool{}, closed: saved.Finished, restored: saved.Finished}
+	for _, t := range saved.Turns {
+		s.turnNo = max(s.turnNo, t.Claim.TurnNo)
+		s.taught = append(s.taught, t.Claim)
+		s.transcript = append(s.transcript, t.Transcript)
+		s.latex = append(s.latex, t.LaTeX)
+	}
+	e.opt.Log.Info("teach session restored from store", "session", id, "turns", len(saved.Turns), "finished", saved.Finished)
 	return s, nil
 }
 
@@ -92,7 +152,7 @@ func (e *Engine) get(id string) (*sess, error) {
 // The checker does not run per turn (DECISIONS D5): it runs once at Finish.
 func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) (<-chan domain.Delta, error) {
 	began := time.Now()
-	s, err := e.get(sessionID)
+	s, err := e.get(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +184,7 @@ func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) 
 	sc := StudentContext{
 		ConceptName: s.concept.Name,
 		// No checker output per turn: code's generic probes until the Phase 1 matcher.
-		Probe: pickProbe(s.concept.Name, n, nil, s.used, s.sources, s.concept.Claims),
+		Probe: pickProbe(n, nil, s.used, s.sources, s.concept.Claims),
 	}
 	for _, t := range s.taught {
 		sc.Taught = append(sc.Taught, t.StudentText)
@@ -145,51 +205,56 @@ func (e *Engine) Turn(ctx context.Context, sessionID, transcript, latex string) 
 	return out, nil
 }
 
-// forward caps the reply at 2 sentences, logs time to first token and saves
-// the reply text.
+// forward holds the reply, caps it at 2 sentences and sends only its first
+// question, one sentence. A statement before or after that question is
+// dropped. A reply with no question (an answer, a correction, nothing) is
+// replaced by code's own question, so the student rule does not depend on the
+// model obeying. The text goes out as one token event and is saved.
 func (e *Engine) forward(ctx context.Context, cancel context.CancelFunc, s *sess, n int, began time.Time, up <-chan domain.Delta, out chan<- domain.Delta) {
 	defer close(out)
 	defer cancel()
 	sc := sentenceCap{max: 2}
 	var reply strings.Builder
-	var ttft time.Duration
-	send := func(d domain.Delta) bool {
-		select {
-		case out <- d:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
-loop:
+	var streamErr error
 	for d := range up {
 		if d.Err != nil {
-			e.opt.Log.Warn("student stream failed", "session", s.id, "turn", n, "err", d.Err)
-			send(domain.Delta{Err: d.Err})
+			streamErr = d.Err
 			break
 		}
-		t := sc.Feed(d.Text)
-		if t != "" {
-			if ttft == 0 {
-				ttft = time.Since(began)
-				e.opt.Log.Info("student ttft", "session", s.id, "turn", n, "ttft_ms", ttft.Milliseconds())
-			}
-			reply.WriteString(t)
-			if !send(domain.Delta{Text: t}) {
-				break
-			}
+		if reply.Len() == 0 && d.Text != "" {
+			e.opt.Log.Info("student ttft", "session", s.id, "turn", n, "ttft_ms", time.Since(began).Milliseconds())
 		}
+		reply.WriteString(sc.Feed(d.Text))
 		if sc.stopped {
 			cancel()
-			break loop
+			break
 		}
 	}
 	go func() { // drain so the producer never blocks
 		for range up {
 		}
 	}()
-	if reply.Len() > 0 {
-		if err := e.store.SetAssistantText(context.WithoutCancel(ctx), s.id, n, strings.TrimSpace(reply.String())); err != nil {
+	full := strings.TrimSpace(reply.String())
+	d := domain.Delta{Text: oneQuestion(full)}
+	switch {
+	case streamErr != nil:
+		e.opt.Log.Warn("student stream failed", "session", s.id, "turn", n, "err", streamErr)
+		d = domain.Delta{Err: streamErr}
+	case d.Text == "":
+		e.opt.Log.Warn("student reply was not a question, sent code's question", "session", s.id, "turn", n, "reply_runes", len([]rune(full)))
+		d.Text = genericQuestion(n)
+		if e.opt.OnNotQuestion != nil {
+			e.opt.OnNotQuestion()
+		}
+	case d.Text != full:
+		e.opt.Log.Warn("student reply said more than one question, sent only the question", "session", s.id, "turn", n, "dropped_runes", len([]rune(full))-len([]rune(d.Text)))
+	}
+	select {
+	case out <- d:
+	case <-ctx.Done():
+	}
+	if d.Err == nil {
+		if err := e.store.SetAssistantText(context.WithoutCancel(ctx), s.id, n, d.Text); err != nil {
 			e.opt.Log.Warn("save assistant text failed", "session", s.id, "turn", n, "err", err)
 		}
 	}
@@ -221,7 +286,7 @@ func (e *Engine) check(ctx context.Context, s *sess, in domain.CheckInput) (res 
 // calls return it unchanged. The scheduler is keyed by the session id, so
 // retries write at most one review event.
 func (e *Engine) Finish(ctx context.Context, sessionID string) (domain.Report, error) {
-	s, err := e.get(sessionID)
+	s, err := e.get(ctx, sessionID)
 	if err != nil {
 		return domain.Report{}, err
 	}
@@ -231,6 +296,14 @@ func (e *Engine) Finish(ctx context.Context, sessionID string) (domain.Report, e
 	if s.report != nil && s.report.Status == domain.ReportChecked {
 		defer s.mu.Unlock()
 		return *s.report, nil
+	}
+	if s.restored {
+		s.mu.Unlock()
+		return domain.Report{}, errors.New("teach: session already finished")
+	}
+	if !hasRequired(s.concept) { // a session opened before Start refused such topics
+		s.mu.Unlock()
+		return domain.Report{}, errNoKeyIdeas
 	}
 	s.closed = true
 	in := domain.CheckInput{
@@ -270,8 +343,8 @@ func (e *Engine) setReport(s *sess, r domain.Report) domain.Report {
 }
 
 // GetReport returns the latest report from Finish, checked or unchecked.
-func (e *Engine) GetReport(_ context.Context, sessionID string) (domain.Report, error) {
-	s, err := e.get(sessionID)
+func (e *Engine) GetReport(ctx context.Context, sessionID string) (domain.Report, error) {
+	s, err := e.get(ctx, sessionID)
 	if err != nil {
 		return domain.Report{}, err
 	}

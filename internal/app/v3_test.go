@@ -144,7 +144,6 @@ func TestIsolation(t *testing.T) {
 		{"POST", "/v1/teach/sessions", fmt.Sprintf(`{"concept_id":%q}`, bc.ConceptID)},
 		{"POST", sess + "/turns", `{"transcript":"hello"}`},
 		{"POST", sess + "/finish", ""},
-		{"GET", sess + "/report", ""},
 		{"POST", sess + "/self-grades", fmt.Sprintf(`{"grades":[{"claim_id":%q,"rating":"right"}]}`, bc.ClaimID)},
 		{"POST", sess + "/disputes", `{"note":"mine"}`},
 		{"POST", "/v1/cards/" + bCard + "/review", `{"grade":"good"}`},
@@ -171,17 +170,8 @@ func TestIsolation(t *testing.T) {
 	// Lists show only the caller's rows.
 	var cs []domain.Subject
 	a.call("GET", "/v1/courses", "", 200, &cs)
-	var subs []domain.Subject
-	a.call("GET", "/v1/subjects", "", 200, &subs)
-	if len(cs) != 1 || cs[0].ID != ac.ID || len(subs) != 1 || subs[0].ID != ac.ID {
-		t.Errorf("Ana sees %+v and %+v, want only her own course", cs, subs)
-	}
-	var due []domain.DueItem
-	a.call("GET", "/v1/reviews/due", "", 200, &due)
-	for _, d := range due {
-		if d.ConceptID == bc.ConceptID {
-			t.Errorf("Ana's due list has Bo's concept")
-		}
+	if len(cs) != 1 || cs[0].ID != ac.ID {
+		t.Errorf("Ana sees %+v, want only her own course", cs)
 	}
 	var today domain.Today
 	a.call("GET", "/v1/today", "", 200, &today)
@@ -433,5 +423,48 @@ func TestInterruptedUploadsFailAtStart(t *testing.T) {
 	}
 	if n, _ := failInterrupted(context.Background(), e.pool, store.New(e.pool)); n != 0 {
 		t.Errorf("second start marked %d, want 0", n)
+	}
+}
+
+// A restart empties the engine's memory. A signed-in student's open session
+// must be rebuilt from the database as that student, so the next turn and
+// Finish still work (SEC-6: they answered 404).
+func TestSessionSurvivesRestartForSignedInStudent(t *testing.T) {
+	checker := &fakes.LLM{}
+	e := newEnv(t, &fakes.LLM{Reply: "Why do you divide by the count?"}, checker, "")
+	s := e.newStudent("Ana")
+	c := s.makeCourse("Stats", "Anamarker")
+	var ts domain.TeachSession
+	s.call("POST", "/v1/teach/sessions", fmt.Sprintf(`{"concept_id":%q}`, c.ConceptID), 201, &ts)
+	turn := func(text string) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"transcript": text})
+		rec := do(s.h, "POST", "/v1/teach/sessions/"+ts.ID+"/turns", string(body))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "event: done") {
+			t.Fatalf("turn %q: %d %s", text, rec.Code, rec.Body)
+		}
+	}
+	turn("The mean is the sum divided by the count.")
+
+	// The restart: a new engine and handler over the same database, same cookie.
+	d := Wire(e.pool, &fakes.LLM{Reply: "Can you give me an example of that?"}, checker, "", e.clock, nil)
+	s.h = signedIn{NewHandler(d), s.h.(signedIn).token}
+
+	turn("You add the numbers first.")
+	var rep domain.Report
+	s.call("POST", "/v1/teach/sessions/"+ts.ID+"/finish", "", 200, &rep)
+	if rep.Status != domain.ReportChecked || rep.Schedule == nil {
+		t.Fatalf("report %q, schedule %v: want checked with a schedule", rep.Status, rep.Schedule)
+	}
+	var seen strings.Builder
+	for _, r := range checker.Requests {
+		for _, m := range r.Messages {
+			seen.WriteString(m.Content)
+		}
+	}
+	for _, want := range []string{"sum divided by the count", "add the numbers first", "Anamarker"} {
+		if !strings.Contains(seen.String(), want) {
+			t.Errorf("the check after a restart lost %q", want)
+		}
 	}
 }

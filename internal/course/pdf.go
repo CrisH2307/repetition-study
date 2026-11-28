@@ -31,7 +31,7 @@ func readPDF(ctx context.Context, pdf []byte) (texts []string, images [][]byte, 
 		return nil, nil, err
 	}
 	// One extra page tells us the file is over the limit without reading it all.
-	out, err := run(ctx, 60*time.Second, "pdftotext", "-layout", "-f", "1", "-l", strconv.Itoa(MaxPages+1), file, "-")
+	out, err := run(ctx, 60*time.Second, maxText, "pdftotext", "-layout", "-f", "1", "-l", strconv.Itoa(MaxPages+1), file, "-")
 	if err != nil || len(out) == 0 {
 		return nil, nil, errBadPDF
 	}
@@ -48,7 +48,7 @@ func readPDF(ctx context.Context, pdf []byte) (texts []string, images [][]byte, 
 		n := strconv.Itoa(i + 1)
 		prefix := filepath.Join(dir, "p"+n)
 		var img []byte
-		if _, err := run(ctx, 30*time.Second, "pdftoppm", "-png", "-r", "80", "-f", n, "-l", n, "-singlefile", file, prefix); err == nil {
+		if _, err := run(ctx, 30*time.Second, 1<<20, "pdftoppm", "-png", "-r", "80", "-f", n, "-l", n, "-singlefile", file, prefix); err == nil {
 			img, _ = os.ReadFile(prefix + ".png")
 		}
 		images = append(images, img)
@@ -56,12 +56,46 @@ func readPDF(ctx context.Context, pdf []byte) (texts []string, images [][]byte, 
 	return texts, images, nil
 }
 
-func run(ctx context.Context, d time.Duration, name string, args ...string) ([]byte, error) {
+// maxText caps what pdftotext may print (all pages). Poppler is fed untrusted
+// files; a text bomb must not fill a 512 MB box.
+const maxText = 20 << 20
+
+var errTooMuch = errors.New("command printed too much")
+
+// capWriter stops the command (by cancelling it) once more than max bytes arrive.
+type capWriter struct {
+	buf    bytes.Buffer
+	max    int
+	over   bool
+	cancel context.CancelFunc
+}
+
+func (w *capWriter) Write(p []byte) (int, error) {
+	if w.buf.Len()+len(p) > w.max {
+		w.over = true
+		w.cancel()
+		return 0, errTooMuch
+	}
+	return w.buf.Write(p)
+}
+
+// run starts name with an empty environment (poppler never sees the database
+// URL or model key) and at most max bytes of stdout. The binary is found on
+// the server's own PATH; the child gets only a fixed one.
+func run(ctx context.Context, d time.Duration, max int, name string, args ...string) ([]byte, error) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
-	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdout = &out
-	err := cmd.Run()
-	return out.Bytes(), err
+	out := &capWriter{max: max, cancel: cancel}
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd.Stdout = out
+	err = cmd.Run()
+	if out.over {
+		return nil, errTooMuch
+	}
+	return out.buf.Bytes(), err
 }

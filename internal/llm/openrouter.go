@@ -35,6 +35,11 @@ type OpenRouter struct {
 	key, base string
 	http      *http.Client
 	Model     string // a models.json id, with the openrouter/ prefix
+	// WireID is the model id sent upstream; empty means Model minus the prefix.
+	WireID string
+	// PlainChat marks a generic OpenAI-compatible provider (vendor "openai"):
+	// the OpenRouter-only reasoning field is left out.
+	PlainChat bool
 	Retry     Retry
 	Meter     *Meter
 	// MaxTokens caps a streamed reply, JSONMaxTokens a JSON reply. On most
@@ -82,12 +87,20 @@ func (o *OpenRouter) body(req domain.LLMRequest, max int64) (map[string]any, str
 		}
 		msgs = append(msgs, map[string]string{"role": role, "content": m.Content})
 	}
+	wire := strings.TrimPrefix(model, OpenRouterPrefix)
+	if o.WireID != "" && (req.Model == "" || req.Model == o.Model) {
+		wire = o.WireID
+	}
+	body := map[string]any{"model": wire, "messages": msgs, "max_tokens": max}
+	if o.PlainChat {
+		return body, model
+	}
 	// Reasoning is kept minimal for both roles so replies stay short and cheap.
 	// Reasoning tokens are billed as output and arrive inside completion_tokens,
 	// so the meter counts them. UNVERIFIED on the live API: that every routed
 	// model accepts effort "minimal" and folds reasoning into completion_tokens.
-	return map[string]any{"model": strings.TrimPrefix(model, OpenRouterPrefix), "messages": msgs, "max_tokens": max,
-		"reasoning": map[string]any{"effort": "minimal"}}, model
+	body["reasoning"] = map[string]any{"effort": "minimal"}
+	return body, model
 }
 
 // post sends one request. A non-2xx status becomes an error that carries the

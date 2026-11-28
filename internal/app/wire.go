@@ -62,35 +62,16 @@ func Wire(db DB, student, checkerLLM domain.LLM, checkerModel string, clock doma
 		Notes:        notes,
 		Today:        planner.Today{},
 		Own:          pgOwner{db: db, course: st},
-		PlannerFor: func(userID string) domain.Planner {
-			p := planner.New(db, clock)
-			p.UserID = userID
-			return p
-		},
-		Teach: eng,
-		Sched: sched,
-		// srs.Scheduler.Due drops the reason (a shadowed field), so use DueWithReasons.
-		Due: func(ctx context.Context, now time.Time) ([]domain.DueItem, error) {
-			rs, err := sched.DueWithReasons(ctx, now)
-			if err != nil {
-				return nil, err
-			}
-			out := make([]domain.DueItem, len(rs))
-			for i, r := range rs {
-				out[i] = r.DueItem
-				out[i].Reason = r.Reason
-			}
-			return out, nil
-		},
-		Feedback: st,
-		Privacy:  st,
-		Imports:  st,
-		Importer: &importer.Importer{Jobs: st, Courses: st, Review: st, Notes: notes, Now: clock.Now},
-		Sharing:  &share.Service{Store: st, Users: st, Courses: st, Review: st, Notes: notes, Now: clock.Now},
-		Planner:  planner.New(db, clock),
-		Subjects: courseSubjects{st},
-		Clock:    clock,
-		Log:      log,
+		Teach:        eng,
+		Sched:        sched,
+		Feedback:     st,
+		Privacy:      st,
+		Imports:      st,
+		Importer:     &importer.Importer{Jobs: st, Courses: st, Review: st, Notes: notes, Now: clock.Now},
+		Sharing:      &share.Service{Store: st, Users: st, Courses: st, Review: st, Notes: notes, Now: clock.Now},
+		Subjects:     courseSubjects{st},
+		Clock:        clock,
+		Log:          log,
 	}
 }
 
@@ -145,6 +126,7 @@ func Build(ctx context.Context, cfg Config) (*http.Server, func(), error) {
 	}
 	d := Wire(pool, student, checkerLLM, cfg.CheckerModel, systemClock{}, cfg.Log)
 	d.SecureCookie = !cfg.InsecureCookie
+	d.Ping = pool.Ping
 	srv := &http.Server{
 		Handler:           NewHandler(d),
 		ReadHeaderTimeout: 5 * time.Second,

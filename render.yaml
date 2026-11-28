@@ -1,0 +1,42 @@
+# Render Blueprint: one free Docker web service for the API (D54).
+# Secrets use sync: false, so Render asks for them in the dashboard; never put values here.
+# No preDeployCommand: Render allows it only on paid plans. The Dockerfile start command runs `migrate` first.
+services:
+  - type: web
+    name: repetition-study
+    runtime: docker
+    plan: free
+    region: oregon # unverified: which regions free allows; D17 US disclosure
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off" # Cris deploys by hand
+    envVars:
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: STUDENT_MODEL
+        sync: false
+      - key: CHECKER_MODEL
+        sync: false
+      - key: MONTHLY_CAP_USD
+        sync: false
+      - key: DB_MAX_CONNS
+        value: "4"
+      - key: UPLOADS_TOTAL_MB
+        value: "40"
+      - key: GOMEMLIMIT
+        value: 400MiB
+      # Rate limits use the address Render's proxy appended to X-Forwarded-For (the
+      # rightmost entry), not the proxy's own address, which every caller shares.
+      # Unverified: that Render appends exactly one entry. To check after a deploy,
+      # send one request with a made up X-Forwarded-For and confirm the limit still
+      # follows your real address. Remove this line to go back to the peer address.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

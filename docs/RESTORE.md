@@ -2,16 +2,29 @@
 
 Do this once before real students, then every month. It proves a backup can really be loaded. It never touches the live database.
 
-Needs: `pg_dump`, `pg_restore` and `psql` on your laptop. Their version must be the same as or newer than the database's (an older `pg_dump` stops with "server version mismatch"; this happened on the test laptop). Check with `pg_dump --version`, and an empty scratch database. A local one is free:
+Needs: `pg_dump`, `pg_restore` and `psql` on your laptop. Their major version (the first number) must be the same as the live database's, or higher. An older `pg_dump` stops with "server version mismatch"; this happened on the test laptop.
+
+1. Read the live database's major version. This only reads:
+
+```bash
+psql "<live database address>" -Atc "SHOW server_version"
+```
+
+2. Check your tools with `pg_dump --version`. If the major number is lower, install a newer client before you start. This doc does not name the number, because the live version was not checked when it was written (unverified).
+
+3. Start an empty scratch database. Run these from the repo folder, where `compose.yaml` is. A local one is free:
 
 ```bash
 docker compose up -d --wait
-docker exec repetition-study-db-1 psql -U repetition -d postgres -c "CREATE DATABASE restore_drill"
+DB=$(docker compose ps -q db)
+docker exec "$DB" psql -U repetition -d postgres -c "CREATE DATABASE restore_drill"
 ```
+
+`DB` holds the container ID. Use the same `$DB` in step 5.
 
 ## Steps
 
-1. Take the backup. Use the live address Fly gave you for `DATABASE_URL` (see `docs/DEPLOY.md`, section C):
+1. Take the backup. Use the live Supabase address for `DATABASE_URL` (see `docs/DEPLOY.md`, section C):
 
 ```bash
 DATABASE_URL="<live database address>" deploy/backup.sh
@@ -36,12 +49,12 @@ RESTORE_URL="postgres://repetition:repetition@localhost:5432/restore_drill?sslmo
 5. Clean up: delete the scratch database and the dump file if it holds real student data.
 
 ```bash
-docker exec repetition-study-db-1 psql -U repetition -d postgres -c "DROP DATABASE restore_drill"
+docker exec "$DB" psql -U repetition -d postgres -c "DROP DATABASE restore_drill"
 ```
 
 ## Checked so far
 
-The steps were tried once on a laptop on 2026-11-16 and stopped at step 1 on the version mismatch above, so **the full drill has not been run end to end** (unverified). Run it yourself.
+**The drill has not been run yet.** It was tried once on a laptop on 2026-11-16 and stopped at the version mismatch above. Cris must run it once, all the way through, before the first migration goes to the live database. Write the result in the Record table below.
 
 ## What pass looks like
 
@@ -59,4 +72,4 @@ Copy everything on your screen to Cris and stop. Do not retry against the live d
 |------|-------------|-------------|--------------|--------------|---------|
 |      |             |             |              |              |         |
 
-Unverified: how long Fly Managed Postgres keeps its own automatic backups, and whether it offers a point-in-time restore. Ask Fly and write the answer here: ______
+Unverified: how long Supabase keeps its own automatic backups, and whether it offers a point-in-time restore. Check the Supabase dashboard and write the answer here: ______

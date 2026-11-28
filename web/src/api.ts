@@ -36,6 +36,12 @@ export interface PackImport { subject_id: string; concepts_added: number; claims
 
 export const SIGNED_OUT = 'signed-out'
 
+/** status 0 means the request never reached the server. */
+export class HttpError extends Error { constructor(public status: number, message: string) { super(message) } }
+
+/** True when trying again later may work: no answer, or the host is still waking up. */
+export const mayWake = (e: unknown) => e instanceof HttpError && (e.status === 0 || e.status >= 502)
+
 /** One fetch helper: plain-words errors from the server, 401 means signed out. */
 export async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const init: RequestInit = { method }
@@ -44,11 +50,16 @@ export async function call<T>(url: string, method = 'GET', body?: unknown): Prom
     init.headers = { 'Content-Type': 'application/json' }
     init.body = JSON.stringify(body ?? {})
   }
-  const r = await fetch(url, init)
+  let r: Response
+  try { r = await fetch(url, init) } catch {
+    throw new HttpError(0, 'We could not reach the server. Please check your connection and try again.')
+  }
   if (r.status === 401) window.dispatchEvent(new Event(SIGNED_OUT))
   if (!r.ok) {
     const msg = await r.json().then((b) => b?.error, () => '')
-    throw new Error(msg || 'The server said no. Please try again in a moment.')
+    throw new HttpError(r.status, msg || (r.status >= 502 && r.status <= 504
+      ? 'The server is starting up. Please try again in a minute.'
+      : 'Something went wrong on our side. Please try again in a moment.'))
   }
   return r.status === 204 ? (undefined as T) : r.json()
 }
@@ -100,10 +111,26 @@ export function parseSSE(buf: string): { events: SSEEvent[]; rest: string } {
 }
 
 /** Send one turn and call onEvent for each SSE event. Throws on network failure. */
-export async function sendTurn(id: string, transcript: string, onEvent: (e: SSEEvent) => void) {
-  const r = await fetch(`/v1/teach/sessions/${id}/turns`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript, latex: transcript }),
-  })
+/** Wait until /healthz answers (the API host sleeps when idle and can take a minute to wake). */
+export async function awake(ms = 120000): Promise<boolean> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    try { if ((await fetch('/healthz')).ok) return true } catch { /* still asleep */ }
+    await new Promise((r) => setTimeout(r, 3000))
+  }
+  return false
+}
+
+const waking = (r: Response | null) => !r || (r.status >= 502 && r.status <= 504)
+
+export async function sendTurn(id: string, transcript: string, onEvent: (e: SSEEvent) => void, onWaking = () => {}) {
+  const post = () => fetch(`/v1/teach/sessions/${id}/turns`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript, latex: '' }),
+  }).catch(() => null)
+  let r = await post()
+  // A sleeping host never saw the turn, so one resend after it wakes is safe.
+  if (waking(r)) { onWaking(); if (await awake()) r = await post() }
+  if (!r) throw new Error('no answer')
   if (r.status === 401) window.dispatchEvent(new Event(SIGNED_OUT))
   if (!r.ok || !r.body) throw new Error('bad status')
   const reader = r.body.getReader()

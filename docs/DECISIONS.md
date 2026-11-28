@@ -57,6 +57,7 @@ One log. Newest change at the top of each row. On 2026-11-09 Cris and Dino appro
 | D51 | Instructor packs: a user Cris marks as instructor (command, not self-serve) can publish a pack that includes their own uploaded notes, shown with an "instructor approved" badge. Only instructors can share source text (D7). | Default (main agent, 2026-11-16), needs Cris |
 | D52 | Landing page: static `site/`, separate Vercel project, not public until the name (D16) is chosen. Shows only measured numbers (gate G0, and pilot numbers once measured). No learning-gain claims. | Default (main agent, 2026-11-16) |
 | D53 | Load and security: a Go load tool for non-AI paths (bar p95 under 50 ms at 500 concurrent users, G3), run locally or on a staging copy only, never against production; a written security checklist and a restore drill Cris runs. | Default (main agent, 2026-11-16) |
+| D54 | Hosting move: the API leaves Fly.io (cost) for Render free web service (Docker), database stays on Supabase free. Costs: sleeps after 15 min and wakes in about 1 min, 0.1 CPU so PDF reading is slow, US region disclosed (D17), no shell (invites and exports run from a laptop), `migrate` runs at container start because free has no pre-deploy command. No client IP header is trusted (Render header unverified). Replaces the Fly part of D45. | Cris (2026-11-22) |
 
 ## Record of changes to earlier decisions
 

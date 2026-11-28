@@ -12,7 +12,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -21,13 +23,10 @@ import (
 	"github.com/CrisH2307/repetition-study/internal/domain"
 )
 
-// Deps is everything the handlers talk to. Reports comes from Teach when the
-// engine also implements domain.ReportReader.
+// Deps is everything the handlers talk to.
 type Deps struct {
 	Teach    domain.TeachEngine
 	Sched    domain.Scheduler
-	Due      func(ctx context.Context, now time.Time) ([]domain.DueItem, error) // optional, defaults to Sched.Due
-	Planner  domain.Planner
 	Subjects SubjectStore
 	Clock    domain.Clock
 	Log      *slog.Logger
@@ -40,8 +39,6 @@ type Deps struct {
 	Notes        domain.CourseNotes
 	Today        domain.TodayPlanner
 	Own          Owner
-	// PlannerFor returns the planner acting for one user. Optional, defaults to Planner.
-	PlannerFor func(userID string) domain.Planner
 
 	// Contract v4. Needed whenever Auth is set.
 	Feedback domain.FeedbackStore
@@ -51,14 +48,15 @@ type Deps struct {
 
 	// Contract v5. Optional: nil leaves the share routes unserved.
 	Sharing domain.Sharing
+
+	// Ping checks the database for /healthz. Nil means no database to check (tests, Phase 0).
+	Ping func(ctx context.Context) error
 }
 
 // Owner answers "is this Phase 0 id the user's?" with domain.ErrNotFound for no.
 type Owner interface {
 	Concept(ctx context.Context, userID, conceptID string) error
 	Card(ctx context.Context, userID, cardID string) error
-	// ConceptIDs is every concept of the user's live courses.
-	ConceptIDs(ctx context.Context, userID string) (map[string]bool, error)
 }
 
 // SubjectStore is the little persistence the subjects endpoints need.
@@ -69,7 +67,18 @@ type SubjectStore interface {
 
 type api struct {
 	Deps
-	reports domain.ReportReader
+	// Per-user caps on the two calls that reach a model. Keyed on the user id,
+	// not the cookie: signing in again must not hand out a fresh allowance.
+	turns, finishes *limiter
+}
+
+// slowDown answers 429 and returns true when the user is over the limit.
+func (a *api) slowDown(w http.ResponseWriter, r *http.Request, l *limiter) bool {
+	if l.allow(a.uid(r)) {
+		return false
+	}
+	tooFast(w)
+	return true
 }
 
 // uid is the user a request acts as.
@@ -120,23 +129,23 @@ func NewHandler(d Deps) http.Handler {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	a := &api{Deps: d}
-	rr, ok := d.Teach.(domain.ReportReader)
-	if !ok {
-		panic("app: the teach engine must implement domain.ReportReader")
-	}
-	a.reports = rr
+	a := &api{Deps: d, turns: newLimiter(envInt("RATE_TURNS_PER_MIN", 30)), finishes: newLimiter(envInt("RATE_FINISH_PER_MIN", 6))}
 	mux := http.NewServeMux()
-	health := func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) }
-	mux.HandleFunc("GET /v1/subjects", a.listSubjects)
-	mux.HandleFunc("POST /v1/subjects", a.createSubject)
-	mux.HandleFunc("POST /v1/plan/generate", a.generatePlan)
-	mux.HandleFunc("GET /v1/analytics/further-planning", a.furtherPlanning)
+	health := func(w http.ResponseWriter, r *http.Request) {
+		if d.Ping != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := d.Ping(ctx); err != nil {
+				d.Log.Warn("healthz: database unreachable", "err", err)
+				writeJSON(w, 503, map[string]string{"status": "database unreachable"})
+				return
+			}
+		}
+		writeJSON(w, 200, map[string]string{"status": "ok"})
+	}
 	mux.HandleFunc("POST /v1/teach/sessions", a.startSession)
 	mux.HandleFunc("POST /v1/teach/sessions/{id}/turns", a.turn)
 	mux.HandleFunc("POST /v1/teach/sessions/{id}/finish", a.finish)
-	mux.HandleFunc("GET /v1/teach/sessions/{id}/report", a.report)
-	mux.HandleFunc("GET /v1/reviews/due", a.due)
 	mux.HandleFunc("POST /v1/cards/{id}/review", a.reviewCard)
 	mux.HandleFunc("POST /v1/concepts/{id}/override", a.override)
 	if d.Auth == nil {
@@ -251,7 +260,7 @@ func (a *api) listSubjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// readSubject decodes and checks the body of POST /v1/subjects, POST /v1/courses and PATCH /v1/courses/{id}.
+// readSubject decodes and checks the body of POST /v1/courses and PATCH /v1/courses/{id}.
 func readSubject(w http.ResponseWriter, r *http.Request) (domain.Subject, bool) {
 	var in struct {
 		Name        string   `json:"name"`
@@ -306,60 +315,6 @@ func (a *api) createSubject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, toSubjectOut(got))
 }
 
-// ---- plan ----
-
-func (a *api) plannerFor(r *http.Request) domain.Planner {
-	if a.PlannerFor != nil {
-		return a.PlannerFor(a.uid(r))
-	}
-	return a.Planner
-}
-
-func (a *api) generatePlan(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		WeekStart string `json:"week_start"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	ws, err := parseDate(in.WeekStart)
-	if err != nil {
-		bad(w, "week_start must be YYYY-MM-DD")
-		return
-	}
-	p, err := a.plannerFor(r).Generate(r.Context(), a.uid(r), ws)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if p.Blocks == nil {
-		p.Blocks = []domain.PlanBlock{}
-	}
-	writeJSON(w, 200, p)
-}
-
-func (a *api) furtherPlanning(w http.ResponseWriter, r *http.Request) {
-	ws, err := parseDate(r.URL.Query().Get("week"))
-	if err != nil {
-		bad(w, "week must be YYYY-MM-DD")
-		return
-	}
-	fp, err := a.plannerFor(r).FurtherPlanning(r.Context(), ws)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if fp.Subjects == nil {
-		fp.Subjects = []domain.SubjectProgress{}
-	}
-	for i := range fp.Subjects {
-		if fp.Subjects[i].Concepts == nil {
-			fp.Subjects[i].Concepts = []domain.ConceptProgress{}
-		}
-	}
-	writeJSON(w, 200, fp)
-}
-
 // ---- teach ----
 
 func (a *api) startSession(w http.ResponseWriter, r *http.Request) {
@@ -387,6 +342,32 @@ func (a *api) startSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, ts)
 }
 
+const (
+	maxTurnChars = 4000 // per field, so one turn cannot swamp the checker prompt
+	maxTurns     = 30   // per session
+)
+
+// turnCounts counts accepted turns per session. ponytail: in memory, so a
+// restart resets it; the cap is a cost guard, not a rule the data depends on.
+var turnCounts = struct {
+	sync.Mutex
+	m map[string]int
+}{m: map[string]int{}}
+
+// takeTurn counts one more turn for a session and says whether it is allowed.
+func takeTurn(id string) bool {
+	turnCounts.Lock()
+	defer turnCounts.Unlock()
+	if len(turnCounts.m) > 5000 { // sessions are short; drop the lot rather than grow
+		clear(turnCounts.m)
+	}
+	if turnCounts.m[id] >= maxTurns {
+		return false
+	}
+	turnCounts.m[id]++
+	return true
+}
+
 // turn streams the AI student's question as server-sent events: token, then
 // done, or error. Transcript and latex go to the engine as plain data.
 func (a *api) turn(w http.ResponseWriter, r *http.Request) {
@@ -404,7 +385,20 @@ func (a *api) turn(w http.ResponseWriter, r *http.Request) {
 		bad(w, "transcript is required")
 		return
 	}
-	ch, err := a.Teach.Turn(r.Context(), r.PathValue("id"), in.Transcript, in.LaTeX)
+	if utf8.RuneCountInString(in.Transcript) > maxTurnChars || utf8.RuneCountInString(in.LaTeX) > maxTurnChars {
+		bad(w, "That is too long for one turn. Please explain in smaller pieces, up to 4,000 characters each.")
+		return
+	}
+	if a.slowDown(w, r, a.turns) {
+		return
+	}
+	if !takeTurn(r.PathValue("id")) {
+		bad(w, "This session is long enough. Press Finish.")
+		return
+	}
+	// a.ctx carries the user: after a restart the engine reloads the topic and
+	// its notes as this user (userTeach.LoadConcept).
+	ch, err := a.Teach.Turn(a.ctx(r), r.PathValue("id"), in.Transcript, in.LaTeX)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -438,19 +432,13 @@ func (a *api) finish(w http.ResponseWriter, r *http.Request) {
 	if !a.ownsSession(w, r) {
 		return
 	}
-	rep, err := a.Teach.Finish(r.Context(), r.PathValue("id"))
-	if err != nil {
-		a.fail(w, r, err)
+	if a.slowDown(w, r, a.finishes) {
 		return
 	}
-	writeJSON(w, 200, normalize(rep))
-}
-
-func (a *api) report(w http.ResponseWriter, r *http.Request) {
-	if !a.ownsSession(w, r) {
-		return
-	}
-	rep, err := a.reports.GetReport(r.Context(), r.PathValue("id"))
+	// Three checker calls can run past the server's 30 s write timeout, which
+	// would drop the reply after the schedule already changed.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(75 * time.Second)) // best effort: an unwrapped writer keeps the 30 s default
+	rep, err := a.Teach.Finish(a.ctx(r), r.PathValue("id"))
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -467,36 +455,6 @@ func normalize(rep domain.Report) domain.Report {
 }
 
 // ---- reviews ----
-
-func (a *api) due(w http.ResponseWriter, r *http.Request) {
-	f := a.Due
-	if f == nil {
-		f = a.Sched.Due
-	}
-	items, err := f(r.Context(), a.Clock.Now().UTC())
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	if a.Auth != nil { // the scheduler is not user-aware: keep only this user's concepts
-		mine, err := a.Own.ConceptIDs(r.Context(), a.uid(r))
-		if err != nil {
-			a.fail(w, r, err)
-			return
-		}
-		kept := items[:0:0]
-		for _, it := range items {
-			if mine[it.ConceptID] {
-				kept = append(kept, it)
-			}
-		}
-		items = kept
-	}
-	if items == nil {
-		items = []domain.DueItem{}
-	}
-	writeJSON(w, 200, items)
-}
 
 func (a *api) reviewCard(w http.ResponseWriter, r *http.Request) {
 	if a.Auth != nil && !a.owns(w, r, a.Own.Card) {

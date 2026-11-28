@@ -40,18 +40,18 @@ export function Consent({ user, onDone, onSignOut }: { user: User; onDone: () =>
   )
 }
 
-export function Guide({ user }: { user: User }) {
+export function Guide({ user, hasCourse }: { user: User; hasCourse?: boolean }) {
   const [hidden, setHidden] = useState(() => !!flag.get(`guide:${user.id}`))
   if (hidden) return null
   return (
-    <section className="card" aria-label="First steps">
-      <h3>First steps</h3>
-      <ol>
-        <li><a href="#/courses">Add a course</a></li>
+    <section aria-label="First steps">
+      <h2>First steps</h2>
+      <ol className="rows steps">
+        {!hasCourse && <li><a href="#/courses">Add a course</a></li>}
         <li>Upload your notes on the course page</li>
         <li>Check each page and mark it Ready</li>
       </ol>
-      <button className="plain" onClick={() => { flag.set(`guide:${user.id}`, '1'); setHidden(true) }}>Got it</button>
+      <button className="text" onClick={() => { flag.set(`guide:${user.id}`, '1'); setHidden(true) }}>Got it</button>
     </section>
   )
 }
@@ -83,7 +83,7 @@ export function FeedbackCard() {
 
 const CONFIRM = 'delete my account'
 
-export function Settings({ onDeleted }: { onDeleted: () => void }) {
+export function Settings({ onDeleted, onSignOut }: { onDeleted: () => void; onSignOut: () => void }) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -94,18 +94,27 @@ export function Settings({ onDeleted }: { onDeleted: () => void }) {
   return (
     <>
       <h1>Settings</h1>
-      <section className="card">
-        <h3>Your data</h3>
-        <p>One file with everything you added and every review date change.</p>
-        <a className="btn" href="/v1/me/export" download="space-repetition-data.json">Download my data</a>
-      </section>
-      <form className="card" onSubmit={del} aria-label="Delete my account">
-        <h3>Delete my account</h3>
-        <p>This removes your courses, notes, explanations and review history. It cannot be undone.</p>
-        <label>Type <strong>{CONFIRM}</strong> to confirm <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
-        {err && <div className="error" role="alert">{err}</div>}
-        <button className="danger" disabled={busy || typed.trim().toLowerCase() !== CONFIRM}>Delete my account</button>
-      </form>
+      <ul className="rows">
+        <li>
+          <h3>Your data</h3>
+          <p>One file with everything you added and every review date change.</p>
+          <a className="btn" href="/v1/me/export" download="my-data.json">Download my data</a>
+        </li>
+        <li>
+          <h3>Sign out</h3>
+          <p>To sign in again, open the invite link you were sent.</p>
+          <button className="plain" onClick={onSignOut}>Sign out</button>
+        </li>
+        <li>
+          <form onSubmit={del} aria-label="Delete my account">
+            <h3>Delete my account</h3>
+            <p>This removes your courses, notes, explanations and review history. It cannot be undone.</p>
+            <label>Type <strong>{CONFIRM}</strong> to confirm <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>
+            {err && <div className="error" role="alert">{err}</div>}
+            <button className="danger" disabled={busy || typed.trim().toLowerCase() !== CONFIRM}>Delete my account</button>
+          </form>
+        </li>
+      </ul>
     </>
   )
 }

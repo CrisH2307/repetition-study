@@ -19,7 +19,6 @@ var (
 	_ domain.TeachEngine = (*TeachEngine)(nil)
 	_ domain.Checker     = (*Checker)(nil)
 	_ domain.Scheduler   = (*Scheduler)(nil)
-	_ domain.Planner     = (*Planner)(nil)
 	_ domain.Digester    = (*Digester)(nil)
 	_ domain.Clock       = (*Clock)(nil)
 
@@ -366,23 +365,6 @@ func (p *PackLoader) LoadPack(_ context.Context, pack domain.Pack) error {
 	defer p.mu.Unlock()
 	p.Packs = append(p.Packs, pack)
 	return nil
-}
-
-// Planner returns one fixed 30 minute review block per call.
-type Planner struct{}
-
-func (Planner) Generate(_ context.Context, _ string, weekStart time.Time) (domain.Plan, error) {
-	return domain.Plan{WeekStart: weekStart, Blocks: []domain.PlanBlock{{
-		ID: "block-1", SubjectID: "subject-1", Kind: domain.PlanReview,
-		StartsAt: weekStart.Add(9 * time.Hour), Minutes: 30, Reason: "fake plan",
-	}}}, nil
-}
-
-func (Planner) FurtherPlanning(_ context.Context, weekStart time.Time) (domain.FurtherPlanning, error) {
-	return domain.FurtherPlanning{WeekStart: weekStart, Subjects: []domain.SubjectProgress{{
-		SubjectID: "subject-1", Name: "Fake Subject", NextWeekHours: 3,
-		Concepts: []domain.ConceptProgress{{ConceptID: "concept-1", Name: "Fake Concept"}},
-	}}}, nil
 }
 
 // Digester returns one fixed subject line.

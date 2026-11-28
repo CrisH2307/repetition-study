@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,24 +35,6 @@ func (o pgOwner) Card(ctx context.Context, userID, id string) error {
 	return err
 }
 
-func (o pgOwner) ConceptIDs(ctx context.Context, userID string) (map[string]bool, error) {
-	rows, err := o.db.Query(ctx, `SELECT k.id::text FROM concepts k JOIN subjects s ON s.id = k.subject_id
-		WHERE s.user_id = $1 AND s.archived_at IS NULL`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
-}
-
 // userTeach is the teach engine's store with LoadConcept limited to the
 // signed-in user: their live claims and their course's sources, which hold only
 // text from pages they marked Ready. The user comes from the request context.
@@ -76,7 +60,79 @@ func (u userTeach) LoadConcept(ctx context.Context, id string) (domain.Concept, 
 	if err != nil {
 		return domain.Concept{}, nil, err
 	}
-	return c, srcs, nil
+	blocks, err := u.ReadyBlocks(ctx, user, c.SubjectID)
+	if err != nil {
+		slog.Warn("checker sources not cut to pages", "err", err)
+		blocks = nil // every cited source stays whole
+	}
+	return c, scopeSources(c.Claims, srcs, blocks), nil
+}
+
+// scopeSources keeps only the sources the topic's key ideas cite, so the
+// checker prompt does not carry the whole course (finding S1). Each kept
+// upload source is cut to the pages its key ideas anchor on, plus one page on
+// each side. The source id stays and the text is exactly what the checker is
+// shown, so cite verifies quotes against the same text. When a source cannot
+// be cut (a key idea with no anchor, an anchor block not found, no block data)
+// the whole source is kept and the reason is logged: a topic with key ideas
+// never gets zero sources because of the cut.
+func scopeSources(claims []domain.Claim, srcs []domain.Source, blocks []domain.SourceBlock) []domain.Source {
+	byID := map[string]domain.SourceBlock{}
+	for _, b := range blocks {
+		byID[b.ID] = b
+	}
+	pages := map[string]map[int]bool{} // cited source id -> kept page numbers
+	whole := map[string]string{}       // cited source id -> why it stays whole
+	for _, cl := range claims {
+		if cl.SourceID == "" {
+			continue
+		}
+		if pages[cl.SourceID] == nil {
+			pages[cl.SourceID] = map[int]bool{}
+		}
+		if cl.Anchor == nil {
+			whole[cl.SourceID] = "key idea has no anchor"
+			continue
+		}
+		b, ok := byID[cl.Anchor.BlockID]
+		if !ok || b.SourceID != cl.SourceID || b.Page == nil {
+			whole[cl.SourceID] = "anchor page not found"
+			continue
+		}
+		for p := *b.Page - 1; p <= *b.Page+1; p++ {
+			pages[cl.SourceID][p] = true
+		}
+	}
+	var out []domain.Source
+	for _, s := range srcs {
+		keep, cited := pages[s.ID]
+		if !cited {
+			continue
+		}
+		if why, w := whole[s.ID]; w {
+			slog.Warn("checker source kept whole", "source", s.ID, "why", why)
+			out = append(out, s)
+			continue
+		}
+		var parts []string
+		for _, b := range blocks {
+			if b.SourceID == s.ID && b.Page != nil && keep[*b.Page] {
+				parts = append(parts, b.TextMD)
+			}
+		}
+		if len(parts) == 0 {
+			slog.Warn("checker source kept whole", "source", s.ID, "why", "no block text for kept pages")
+			out = append(out, s)
+			continue
+		}
+		s.Text = strings.Join(parts, "\n\n")
+		out = append(out, s)
+	}
+	if len(out) == 0 && len(srcs) > 0 {
+		slog.Warn("no cited sources, kept all", "sources", len(srcs))
+		return srcs
+	}
+	return out
 }
 
 // spendRec copies model spend from the in-memory meter into the ledger, so

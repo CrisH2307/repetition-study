@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Math } from './Math'
 import { Claim, Label, Report, SelfRating, dispute, finish, listClaims, saveSelfGrades, sendTurn } from './api'
 
@@ -19,56 +19,82 @@ export interface Session { id: string; concept_id: string; name: string }
 type Stage = { s: 'teach' } | { s: 'grade' } | { s: 'report'; r: Report; mine: Record<string, SelfRating> }
 
 /** Teach, then Self-grade, then Report. No main menu while this runs. */
-export function TeachFlow({ session, onExit }: { session: Session; onExit: () => void }) {
+export function TeachFlow({ session, onExit, onReport }: { session: Session; onExit: () => void; onReport?: () => void }) {
   const [stage, setStage] = useState<Stage>({ s: 'teach' })
   const [points, setPoints] = useState<string[]>([])
   if (stage.s === 'teach') return <Teach {...session} points={points} onSent={(t) => setPoints((p) => [...p, t])} onFinish={() => setStage({ s: 'grade' })} />
-  if (stage.s === 'grade') return <Grade {...session} points={points} onDone={(r, mine) => setStage({ s: 'report', r, mine })} />
+  if (stage.s === 'grade') return <Grade {...session} points={points} onDone={(r, mine) => { onReport?.(); setStage({ s: 'report', r, mine }) }} />
   return <ReportView r={stage.r} id={session.id} mine={stage.mine} onAgain={onExit} />
 }
 
+type Turn = { me: string; q: string }
+
 function Teach({ id, name, points, onSent, onFinish }: Session & { points: string[]; onSent: (t: string) => void; onFinish: () => void }) {
   const [text, setText] = useState('')
-  const [q, setQ] = useState('')
-  const [streaming, setStreaming] = useState(false)
+  const [past, setPast] = useState<Turn[]>([])
+  const [now, setNow] = useState<Turn | null>(null) // the turn the AI student is answering
   const [err, setErr] = useState('')
   const [secs, setSecs] = useState(0)
+  const [waking, setWaking] = useState(false)
+  const end = useRef<HTMLLIElement>(null)
   useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }) }, [past.length, now?.q])
   const send = async () => {
     const t = text.trim()
-    if (!t) return
-    setErr(''); setQ(''); setStreaming(true)
+    if (!t || now) return
+    setErr(''); setText(''); setNow({ me: t, q: '' })
+    let q = ''
     let failed = false
     try {
       await sendTurn(id, t, (e) => {
-        if (e.event === 'token') setQ((s) => s + e.data.text)
+        if (e.event === 'token') { q += e.data.text; setNow({ me: t, q }) }
         if (e.event === 'error') failed = true
-      })
+      }, () => setWaking(true))
     } catch { failed = true }
-    setStreaming(false)
-    if (failed) setErr('The AI student could not answer just now. Your words are kept. Press Send to try again.')
-    else { onSent(t); setText('') }
+    setNow(null); setWaking(false)
+    if (failed) {
+      setErr('The AI student could not answer just now. Your words are kept. Press Send to try again.')
+      setText((cur) => cur || t) // back in the box, unless the student already typed something new
+    } else { setPast((p) => [...p, { me: t, q }]); onSent(t) }
   }
+  const turns = now ? [...past, now] : past
+  const last = turns[turns.length - 1]
+  const mine = (t: Turn, key: string) => <li key={key} className="me"><span className="sr">You said: </span><Math text={t.me} /></li>
   return (
     <>
-      <h1>{name}</h1>
-      <p className="row"><small>Course notes are hidden until you finish.</small>
-        <small role="timer" aria-label="Time spent">Time: {fmtTime(secs)}</small></p>
-      <div className="card question" aria-live="polite">
-        <strong>The AI student asks:</strong>
-        <div>{streaming && !q ? 'Thinking...' : q ? <Math text={q} /> : 'Start by explaining the topic below. Use $...$ around formulas.'}</div>
-        <div className="note">The AI student only asks questions. It never corrects or teaches.</div>
+      <header className="teachbar">
+        <h1>{name}</h1>
+        <small role="timer" aria-label="Time spent">{fmtTime(secs)}</small>
+        <button className="text" disabled={!!now || points.length === 0} onClick={onFinish}>Finish</button>
+      </header>
+      <p className="rules">The AI student only asks questions. It never corrects or teaches. Course notes are hidden until you finish.</p>
+      <ol className="thread">
+        {turns.slice(0, -1).flatMap((t, i) => [
+          mine(t, `m${i}`),
+          <li key={`q${i}`} className="question"><span className="who">AI student</span><Math text={t.q} /></li>,
+        ])}
+        {last && mine(last, `m${turns.length - 1}`)}
+        {/* The newest question stays in this one element, so a screen reader hears only what is new. */}
+        <li key="live" ref={end} className={last ? 'question' : 'question hint'} aria-live="polite">
+          {last && <span className="who">AI student</span>}
+          {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
+            : now && !now.q ? 'Thinking...'
+            : last ? <Math text={last.q} />
+            : 'Start by explaining the topic. Put formulas between dollar signs. Press Finish when you are done, to check your explanation.'}
+        </li>
+      </ol>
+      <div className="composer">
+        {err && <div className="error" role="alert">{err}</div>}
+        <label htmlFor="ed">Your explanation</label>
+        <div className="box">
+          <div className={text ? 'preview' : 'preview empty'} aria-label="Preview">{text ? <Math text={text} /> : 'Your formulas appear here as you type.'}</div>
+          <textarea id="ed" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="The tail is $P(T>t)=e^{-at}$." />
+          <div className="foot">
+            <small>Formulas go between dollar signs, like $x^2$.</small>
+            <button disabled={!!now || !text.trim()} onClick={send}>Send</button>
+          </div>
+        </div>
       </div>
-      {err && <div className="error" role="alert">{err}</div>}
-      <label htmlFor="ed"><strong>Your explanation</strong></label>
-      <textarea id="ed" value={text} onChange={(e) => setText(e.target.value)} placeholder="Example: The tail is $P(T>t)=e^{-at}$." />
-      <div className="note">Put formulas between dollar signs, like $x^2$.</div>
-      <div className="card preview" aria-label="Preview"><small>Preview</small><div><Math text={text || '(your formulas appear here)'} /></div></div>
-      <div className="row">
-        <button disabled={streaming || !text.trim()} onClick={send}>Send</button>
-        <button className="plain" disabled={streaming || points.length === 0} onClick={onFinish}>I am done, check my explanation</button>
-      </div>
-      {points.length === 0 && <small>Send at least one explanation before finishing.</small>}
     </>
   )
 }
@@ -93,25 +119,28 @@ function Grade({ id, concept_id, points, onDone }: Session & { points: string[];
   return (
     <>
       <h1>How do you feel about this concept?</h1>
-      <p>For each point, say whether you think you got it right, are not sure, or got it wrong.</p>
-      <p className="note">Only for you. Your review dates do not change.</p>
-      <ul className="plain">
+      <p className="sub">For each point, say whether you think you got it right, are not sure, or got it wrong. Only for you. Your review dates do not change.</p>
+      <ul className="rows">
         {rows.map((row, i) => (
-          <li key={row.key} className="card">
-            <fieldset className="grade">
-              <legend>Point {i + 1}: <Math text={row.text} /></legend>
-              {RATINGS.map(([v, w]) => (
-                <label key={v}>
-                  <input type="radio" name={row.key} checked={on[row.key] === v} onChange={() => setOn({ ...on, [row.key]: v })} />
-                  {w}
-                </label>
-              ))}
+          <li key={row.key}>
+            <fieldset className="seg">
+              <legend><small>Point {i + 1}</small><span className="prose"><Math text={row.text} /></span></legend>
+              <div className="opts">
+                {RATINGS.map(([v, w]) => (
+                  <label key={v}>
+                    <input type="radio" name={row.key} checked={on[row.key] === v} onChange={() => setOn({ ...on, [row.key]: v })} />
+                    {w}
+                  </label>
+                ))}
+              </div>
             </fieldset>
           </li>
         ))}
       </ul>
-      {err && <div className="error" role="alert">{err}</div>}
-      <button disabled={busy} onClick={go}>{busy ? 'Checking...' : 'Show my results'}</button>
+      <div className="dock">
+        {err && <div className="error" role="alert">{err}</div>}
+        <button disabled={busy} onClick={go}>{busy ? 'Checking...' : 'Show my results'}</button>
+      </div>
     </>
   )
 }
@@ -146,31 +175,33 @@ function ReportView({ r: first, id, mine, onAgain }: { r: Report; id: string; mi
         <div className="banner" role="status">
           <strong>Not checked yet.</strong> Nothing changed: your review date stays the same and your explanation is saved.
           <div className="row"><button disabled={busy} onClick={retry}>{busy ? 'Trying...' : 'Try the check again'}</button>
-            <button className="plain" onClick={onAgain}>Try later</button></div>
+            <button className="text" onClick={onAgain}>Try later</button></div>
         </div>
       ) : r.schedule && (
-        <div className="card" role="status">
-          Next review: {before && <><s>{day(before)}</s> &rarr; </>}<strong>{day(r.schedule.due_after)}</strong>
-          <div className="note">{reasonLine(r)}</div>
+        <div className="outcome" role="status">
+          <small>Next review:</small>
+          {before && <s><span className="sr">Was </span>{day(before)}</s>}
+          <strong>{before && <span className="sr">Now </span>}{day(r.schedule.due_after)}</strong>
+          <p>{reasonLine(r)}</p>
         </div>
       )}
       {err && <div className="error" role="alert">{err}</div>}
       <p>Your guess: you marked {right} {right === 1 ? 'point' : 'points'} as right.{!unchecked && <> The check found {found} correct.</>}</p>
-      <ul className="plain">
+      <ul className="rows">
         {r.results.map((c, i) => (
-          <li key={i} className="card">
+          <li key={i} className="result">
             <div className="row">
               {unchecked ? <span className="label absent">Not checked</span> : <span className={`label ${c.label}`}>{WORDS[c.label]}</span>}
               {c.claim_id && mine[c.claim_id] && <small>Your guess: {RATING_WORD[mine[c.claim_id]]}</small>}
             </div>
-            <p>{c.student_text ? <>You said: <Math text={c.student_text} /></> : 'You did not mention this idea.'}</p>
-            {!unchecked && c.correction && <p><strong>Correction:</strong> <Math text={c.correction} /></p>}
+            {c.student_text ? <p className="prose"><small>You said</small><br /><Math text={c.student_text} /></p> : <p>You did not mention this idea.</p>}
+            {!unchecked && c.correction && <p className="prose"><small>Correction</small><br /><Math text={c.correction} /></p>}
             {!unchecked && c.citation && <blockquote>&ldquo;{c.citation.quote}&rdquo;<br /><small>{c.citation.locator}</small></blockquote>}
             {!unchecked && <Dispute id={id} claim={c.claim_id} />}
           </li>
         ))}
       </ul>
-      {!unchecked && <button onClick={onAgain}>Back to Today</button>}
+      {!unchecked && <div className="end"><button onClick={onAgain}>Back to Today</button></div>}
     </>
   )
 }
@@ -180,7 +211,7 @@ function Dispute({ id, claim }: { id: string; claim: string | null }) {
   const [note, setNote] = useState('')
   const [state, setState] = useState<'' | 'busy' | 'sent' | 'failed'>('')
   if (state === 'sent') return <p className="note" role="status">Thanks. A person will read this. Your review date stays as shown.</p>
-  if (!open) return <button className="plain" onClick={() => setOpen(true)}>I think this check is wrong</button>
+  if (!open) return <button className="text" onClick={() => setOpen(true)}>I think this check is wrong</button>
   const send = async () => {
     setState('busy')
     try { await dispute(id, claim, note.trim()); setState('sent') } catch { setState('failed') }
@@ -192,7 +223,7 @@ function Dispute({ id, claim }: { id: string; claim: string | null }) {
       {state === 'failed' && <div className="error" role="alert">We could not send this. Please try again.</div>}
       <div className="row">
         <button disabled={state === 'busy'} onClick={send}>Send to a person</button>
-        <button className="plain" onClick={() => setOpen(false)}>Cancel</button>
+        <button className="text" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </div>
   )

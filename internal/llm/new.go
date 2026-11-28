@@ -60,6 +60,19 @@ func New(ctx context.Context, model string, meter *Meter) (domain.LLM, error) {
 		o := NewOpenRouter(key, model, "")
 		o.Meter = meter
 		return o, nil
+	case "openai":
+		e := m.Models[model]
+		if e.BaseURL == "" || e.KeyEnv == "" {
+			return nil, fmt.Errorf("llm: model %q needs base_url and key_env in models.json", model)
+		}
+		key := os.Getenv(e.KeyEnv)
+		if key == "" {
+			return nil, fmt.Errorf("llm: %s is not set", e.KeyEnv)
+		}
+		o := NewOpenRouter(key, model, e.BaseURL)
+		o.WireID, o.PlainChat = e.WireID, true
+		o.Meter = meter
+		return o, nil
 	}
 	return nil, fmt.Errorf("llm: vendor %q for model %q is not supported", v, model)
 }

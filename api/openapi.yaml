@@ -15,7 +15,7 @@ servers:
 paths:
   /healthz:
     get:
-      summary: Liveness check
+      summary: Liveness check (pings the database)
       security: []
       responses:
         "200":
@@ -23,28 +23,11 @@ paths:
           content:
             application/json:
               schema: {type: object, properties: {status: {type: string, example: ok}}}
-  /v1/subjects:
-    get:
-      summary: List subjects
-      responses:
-        "200": {description: Subjects, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Subject"}}}}}
-    post:
-      summary: Add a subject
-      requestBody:
-        required: true
-        content: {application/json: {schema: {$ref: "#/components/schemas/SubjectCreate"}}}
-      responses:
-        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/Subject"}}}}
-        "400": {$ref: "#/components/responses/Error"}
-  /v1/plan/generate:
-    post:
-      summary: Generate the weekly plan, replacing unlocked blocks
-      requestBody:
-        required: true
-        content: {application/json: {schema: {type: object, required: [week_start], properties: {week_start: {type: string, format: date}}}}}
-      responses:
-        "200": {description: The plan, content: {application/json: {schema: {$ref: "#/components/schemas/Plan"}}}}
-        "400": {$ref: "#/components/responses/Error"}
+        "503":
+          description: The database did not answer within 2 seconds
+          content:
+            application/json:
+              schema: {type: object, properties: {status: {type: string, example: database unreachable}}}
   /v1/plan:
     get:
       summary: Get the plan for a week
@@ -106,20 +89,6 @@ paths:
       responses:
         "200": {description: Report, content: {application/json: {schema: {$ref: "#/components/schemas/Report"}}}}
         "404": {$ref: "#/components/responses/Error"}
-  /v1/teach/sessions/{id}/report:
-    get:
-      summary: Get the cited report after the attempt
-      description: >
-        status is unchecked when the checker failed. Then schedule is null and no review date moved.
-      parameters: [{$ref: "#/components/parameters/Id"}]
-      responses:
-        "200": {description: Report, content: {application/json: {schema: {$ref: "#/components/schemas/Report"}}}}
-        "404": {$ref: "#/components/responses/Error"}
-  /v1/reviews/due:
-    get:
-      summary: Concepts and cards due now
-      responses:
-        "200": {description: Due items, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/DueItem"}}}}}
   /v1/cards/{id}/review:
     post:
       summary: Grade a card review
@@ -150,13 +119,6 @@ paths:
       responses:
         "200": {description: The appended manual_override event, content: {application/json: {schema: {$ref: "#/components/schemas/ReviewEvent"}}}}
         "404": {$ref: "#/components/responses/Error"}
-  /v1/analytics/further-planning:
-    get:
-      summary: Recall and explanation per concept, with next week's hours
-      parameters:
-        - {name: week, in: query, required: true, schema: {type: string, format: date}}
-      responses:
-        "200": {description: Progress, content: {application/json: {schema: {$ref: "#/components/schemas/FurtherPlanning"}}}}
   /v1/digest/today:
     get:
       summary: Today's digest, one line per subject
@@ -626,16 +588,6 @@ components:
         claim_id: {type: string, nullable: true}
         front: {type: string}
         back: {type: string}
-    DueItem:
-      type: object
-      required: [concept_id, concept_name, card_id, card, due_at, reason]
-      properties:
-        concept_id: {type: string}
-        concept_name: {type: string}
-        card_id: {type: string, nullable: true}
-        card: {allOf: [{$ref: "#/components/schemas/Card"}], nullable: true}
-        due_at: {type: string, format: date-time}
-        reason: {type: string, description: "Why the item is due, in plain words"}
     TeachSession:
       type: object
       required: [id, concept_id]
@@ -651,29 +603,6 @@ components:
         results: {type: array, items: {$ref: "#/components/schemas/ClaimResult"}}
         schedule: {allOf: [{$ref: "#/components/schemas/ReviewEvent"}], nullable: true, description: "The teach_back event, so the date change is visible"}
         status: {$ref: "#/components/schemas/ReportStatus"}
-    ConceptProgress:
-      type: object
-      required: [concept_id, name, recall, explanation, next_due]
-      properties:
-        concept_id: {type: string}
-        name: {type: string}
-        recall: {type: number, nullable: true, description: "0 to 1, from card reviews"}
-        explanation: {type: number, nullable: true, description: "0 to 1, from teach-backs"}
-        next_due: {type: string, format: date-time, nullable: true}
-    SubjectProgress:
-      type: object
-      required: [subject_id, name, concepts, next_week_hours]
-      properties:
-        subject_id: {type: string}
-        name: {type: string}
-        concepts: {type: array, items: {$ref: "#/components/schemas/ConceptProgress"}}
-        next_week_hours: {type: number}
-    FurtherPlanning:
-      type: object
-      required: [week_start, subjects]
-      properties:
-        week_start: {type: string, format: date-time}
-        subjects: {type: array, items: {$ref: "#/components/schemas/SubjectProgress"}}
     Digest:
       type: object
       required: [date, items]

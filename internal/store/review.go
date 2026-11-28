@@ -174,11 +174,31 @@ func (s *Store) CourseView(ctx context.Context, userID, subjectID string) (domai
 // events since since, oldest first.
 func (s *Store) StudyState(ctx context.Context, userID string, since time.Time) (domain.StudyState, error) {
 	st := domain.StudyState{Courses: []domain.CourseState{}}
-	if err := s.pool.QueryRow(ctx, `SELECT id::text, name, time_zone FROM users WHERE id = $1`, userID).
-		Scan(&st.User.ID, &st.User.Name, &st.User.TimeZone); err != nil {
+	// One pipelined round trip for all four reads (was four).
+	var b pgx.Batch
+	b.Queue(`SELECT id::text, name, time_zone FROM users WHERE id = $1`, userID)
+	b.Queue(`SELECT `+subjectCols+` FROM subjects s
+		WHERE s.user_id = $1 AND s.archived_at IS NULL ORDER BY s.created_at, s.id`, userID)
+	b.Queue(`
+		SELECT c.subject_id::text, c.id::text, c.name, sch.due_at,
+			EXISTS (SELECT 1 FROM cards d WHERE d.concept_id = c.id),
+			EXISTS (SELECT 1 FROM review_events e WHERE e.concept_id = c.id AND e.event_type = 'teach_back')
+		FROM concepts c JOIN subjects su ON su.id = c.subject_id LEFT JOIN concept_schedules sch ON sch.concept_id = c.id
+		WHERE su.user_id = $1 AND su.archived_at IS NULL ORDER BY c.name, c.id`, userID)
+	b.Queue(`
+		SELECT c.subject_id::text, e.id::text, e.event_type, e.concept_id::text, e.card_id::text, e.grade, e.due_before, e.due_after,
+			e.stability_before, e.stability_after, e.payload, e.created_at, e.session_id::text, e.claim_id::text, e.self_grade,
+			e.checker_model, e.checker_version
+		FROM review_events e JOIN concepts c ON c.id = e.concept_id JOIN subjects su ON su.id = c.subject_id
+		WHERE su.user_id = $1 AND su.archived_at IS NULL AND e.created_at >= $2 ORDER BY e.created_at, e.id`, userID, since)
+	br := s.pool.SendBatch(ctx, &b)
+	defer func() { _ = br.Close() }()
+
+	if err := br.QueryRow().Scan(&st.User.ID, &st.User.Name, &st.User.TimeZone); err != nil {
 		return st, nf(err)
 	}
-	subs, err := s.ListCourses(ctx, userID)
+	rows, err := br.Query()
+	subs, err := collect(rows, err, scanSubject)
 	if err != nil {
 		return st, err
 	}
@@ -188,12 +208,7 @@ func (s *Store) StudyState(ctx context.Context, userID string, since time.Time) 
 		st.Courses = append(st.Courses, domain.CourseState{Subject: sub, Concepts: []domain.ConceptState{}, Events: []domain.ReviewEvent{}})
 	}
 
-	rows, err := s.pool.Query(ctx, `
-		SELECT c.subject_id::text, c.id::text, c.name, sch.due_at,
-			EXISTS (SELECT 1 FROM cards d WHERE d.concept_id = c.id),
-			EXISTS (SELECT 1 FROM review_events e WHERE e.concept_id = c.id AND e.event_type = 'teach_back')
-		FROM concepts c JOIN subjects su ON su.id = c.subject_id LEFT JOIN concept_schedules sch ON sch.concept_id = c.id
-		WHERE su.user_id = $1 AND su.archived_at IS NULL ORDER BY c.name, c.id`, userID)
+	rows, err = br.Query()
 	if err != nil {
 		return st, err
 	}
@@ -212,12 +227,7 @@ func (s *Store) StudyState(ctx context.Context, userID string, since time.Time) 
 		st.Courses[idx[x.sub]].Concepts = append(st.Courses[idx[x.sub]].Concepts, x.c)
 	}
 
-	rows, err = s.pool.Query(ctx, `
-		SELECT c.subject_id::text, e.id::text, e.event_type, e.concept_id::text, e.card_id::text, e.grade, e.due_before, e.due_after,
-			e.stability_before, e.stability_after, e.payload, e.created_at, e.session_id::text, e.claim_id::text, e.self_grade,
-			e.checker_model, e.checker_version
-		FROM review_events e JOIN concepts c ON c.id = e.concept_id JOIN subjects su ON su.id = c.subject_id
-		WHERE su.user_id = $1 AND su.archived_at IS NULL AND e.created_at >= $2 ORDER BY e.created_at, e.id`, userID, since)
+	rows, err = br.Query()
 	if err != nil {
 		return st, err
 	}

@@ -66,10 +66,22 @@ func (l *limiter) allow(key string) bool {
 	return true
 }
 
-// clientIP prefers Fly's own header, which a client cannot set on Fly.
-func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("Fly-Client-IP"); ip != "" {
-		return ip
+// clientIP is the address of the peer that opened the connection, which is
+// the only address no caller can fake. Behind a proxy that is the proxy, so
+// every caller would share one bucket and one flood would lock out everyone.
+// hops > 0 (TRUSTED_PROXY_HOPS) says that many proxies of ours sit in front and
+// each appends the address it saw to X-Forwarded-For: the entry hops from the
+// right was written by our own proxy, so a caller cannot choose it. Entries
+// further left, the leftmost included, come from the caller and are never used.
+// A missing or malformed entry falls back to the peer address.
+func clientIP(r *http.Request, hops int) string {
+	if hops > 0 {
+		parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if len(parts) >= hops {
+			if ip := net.ParseIP(strings.TrimSpace(parts[len(parts)-hops])); ip != nil {
+				return ip.String()
+			}
+		}
 	}
 	h, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -90,14 +102,18 @@ func studentIP(r *http.Request) string {
 
 // Harden wraps the API with security headers (gap 16) and rate limits (gap
 // 14). Limits per minute come from RATE_SIGNIN_PER_MIN (10, per student address from Vercel, else per
-// Fly address), RATE_SIGNIN_EDGE_PER_MIN (120, per Fly address; a class behind
+// peer address), RATE_SIGNIN_EDGE_PER_MIN (120, per peer address; a class behind
 // one Vercel edge fits, a header-rotating direct caller does not),
-// RATE_WRITES_PER_MIN (120) and RATE_TURNS_PER_MIN (30), both per session.
+// RATE_WRITES_PER_MIN (120) per session cookie, and RATE_ALL_PER_MIN (600) for
+// every /v1/ request per peer address. Turns and Finish are capped per user in
+// the handlers (RATE_TURNS_PER_MIN 30, RATE_FINISH_PER_MIN 6), where the user is known.
 func Harden(next http.Handler, secure bool) http.Handler {
+	hops := envInt("TRUSTED_PROXY_HOPS", 0) // 0: the peer address; above 0: behind our own proxies, see clientIP
+	clientIP := func(r *http.Request) string { return clientIP(r, hops) }
 	signin := newLimiter(envInt("RATE_SIGNIN_PER_MIN", 10))
 	edge := newLimiter(envInt("RATE_SIGNIN_EDGE_PER_MIN", 120))
 	writes := newLimiter(envInt("RATE_WRITES_PER_MIN", 120))
-	turns := newLimiter(envInt("RATE_TURNS_PER_MIN", 30))
+	all := newLimiter(envInt("RATE_ALL_PER_MIN", 600))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -108,7 +124,11 @@ func Harden(next http.Handler, secure bool) http.Handler {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 		ok := true
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			ok = all.allow(clientIP(r)) // every method, so random cookies and GETs are capped too
+		}
 		switch {
+		case !ok:
 		case r.URL.Path == "/v1/auth/redeem":
 			key := studentIP(r)
 			if key == "" {
@@ -122,19 +142,22 @@ func Harden(next http.Handler, secure bool) http.Handler {
 				key = hex.EncodeToString(s[:8])
 			}
 			ok = writes.allow(key)
-			if ok && strings.HasSuffix(r.URL.Path, "/turns") {
-				ok = turns.allow(key)
-			}
 		}
 		if !ok {
-			h.Set("Content-Type", "application/json")
-			h.Set("Retry-After", "60")
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"error":"You are going a little fast. Please wait a minute and try again."}` + "\n"))
+			tooFast(w)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// tooFast is the 429 every rate limit answers with.
+func tooFast(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Retry-After", "60")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_, _ = w.Write([]byte(`{"error":"You are going a little fast. Please wait a minute and try again."}` + "\n"))
 }
 
 // uploadGuard caps what one user can upload (gap 9) and how many PDFs are

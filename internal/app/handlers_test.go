@@ -34,9 +34,6 @@ type allowAll struct{}
 
 func (allowAll) Concept(context.Context, string, string) error { return nil }
 func (allowAll) Card(context.Context, string, string) error    { return nil }
-func (allowAll) ConceptIDs(context.Context, string) (map[string]bool, error) {
-	return map[string]bool{"concept-1": true}, nil
-}
 
 // signedIn adds the session cookie to requests that carry none.
 type signedIn struct {
@@ -73,7 +70,7 @@ func newFake() *fakeStack {
 	privacy := &fakes.PrivacyStore{Exports: map[string]domain.UserExport{}}
 	sharing := &fakes.Sharing{Store: &fakes.ShareStore{}, Clock: clock, Packs: map[string]domain.PackPreview{}}
 	raw := NewHandler(Deps{
-		Teach: &fakes.TeachEngine{}, Sched: &fakes.Scheduler{Clock: clock}, Planner: fakes.Planner{},
+		Teach: &fakes.TeachEngine{}, Sched: &fakes.Scheduler{Clock: clock},
 		Subjects: courseSubjects{courses}, Clock: clock,
 		Auth: auth, Course: courses, Reviews: reviews, Notes: fakes.CourseNotes{Store: courses},
 		Today: fakes.TodayPlanner{}, Own: allowAll{},
@@ -96,8 +93,6 @@ func (f *fakeStack) signIn(name string) (domain.User, string) {
 	}
 	return u, tok
 }
-
-func fakeHandler() http.Handler { return newFake().h }
 
 // notServed lists spec operations Phase 0 does not serve (P0-INT skips digest and plan editing).
 var notServed = map[string]bool{
@@ -204,10 +199,6 @@ func TestHandlersMatchOpenAPI(t *testing.T) {
 	}
 
 	call("GET", "/healthz", "/healthz", "", 200)
-	call("POST", "/v1/subjects", "/v1/subjects", `{"name":"Math","weekly_hours":4,"level":"beginner","exam_date":"2026-12-15"}`, 201)
-	call("GET", "/v1/subjects", "/v1/subjects", "", 200)
-	call("POST", "/v1/plan/generate", "/v1/plan/generate", `{"week_start":"2026-11-09"}`, 200)
-	call("GET", "/v1/analytics/further-planning", "/v1/analytics/further-planning?week=2026-11-09", "", 200)
 
 	var ts domain.TeachSession
 	json.Unmarshal(call("POST", "/v1/teach/sessions", "/v1/teach/sessions", `{"concept_id":"concept-1"}`, 201), &ts)
@@ -239,8 +230,6 @@ func TestHandlersMatchOpenAPI(t *testing.T) {
 	}
 
 	call("POST", "/v1/teach/sessions/{id}/finish", sid+"/finish", "", 200)
-	call("GET", "/v1/teach/sessions/{id}/report", sid+"/report", "", 200)
-	call("GET", "/v1/reviews/due", "/v1/reviews/due", "", 200)
 	call("POST", "/v1/cards/{id}/review", "/v1/cards/card-1/review", `{"grade":"good"}`, 200)
 	call("POST", "/v1/concepts/{id}/override", "/v1/concepts/concept-1/override", `{"due_at":"2026-12-01T00:00:00Z","reason":"exam moved"}`, 200)
 
@@ -299,9 +288,8 @@ func TestHandlersMatchOpenAPI(t *testing.T) {
 	call("GET", "/v1/courses/{id}", cp, "", 404)
 
 	// Errors use {"error": "..."} and the statuses the spec names.
-	call("POST", "/v1/subjects", "/v1/subjects", `{"name":"","weekly_hours":4,"level":"beginner"}`, 400)
+	call("POST", "/v1/courses", "/v1/courses", `{"name":"","weekly_hours":4,"level":"beginner"}`, 400)
 	call("POST", "/v1/teach/sessions/{id}/finish", "/v1/teach/sessions/nope/finish", "", 404)
-	call("GET", "/v1/teach/sessions/{id}/report", "/v1/teach/sessions/nope/report", "", 404)
 
 	// Contract v4: consent, feedback, import, export and delete over the fakes.
 	call("POST", "/v1/consent", "/v1/consent", `{"text_version":"2026-11"}`, 201)
@@ -395,8 +383,6 @@ func TestBadInput(t *testing.T) {
 		{"POST", "/v1/teach/sessions/x/turns", `{"transcript":"  "}`},
 		{"POST", "/v1/cards/x/review", `{"grade":"perfect"}`},
 		{"POST", "/v1/concepts/x/override", `{"due_at":"2026-12-01T00:00:00Z","reason":" "}`},
-		{"POST", "/v1/plan/generate", `{"week_start":"Monday"}`},
-		{"GET", "/v1/analytics/further-planning", ``},
 	} {
 		if rec := do(h, c.method, c.path, c.body); rec.Code != 400 {
 			t.Errorf("%s %s %s: got %d, want 400", c.method, c.path, c.body, rec.Code)
@@ -429,7 +415,7 @@ func TestFinishCallerGaveUp(t *testing.T) {
 		var logs bytes.Buffer
 		clock := fakes.NewClock()
 		h := NewHandler(Deps{Teach: failingEngine{&fakes.TeachEngine{}, c.err}, Sched: &fakes.Scheduler{Clock: clock},
-			Planner: fakes.Planner{}, Subjects: &memSubjects{}, Clock: clock, Log: slog.New(slog.NewTextHandler(&logs, nil))})
+			Subjects: &memSubjects{}, Clock: clock, Log: slog.New(slog.NewTextHandler(&logs, nil))})
 		rec := do(h, "POST", "/v1/teach/sessions/x/finish", "")
 		if rec.Code != c.code || !strings.Contains(rec.Body.String(), `"error"`) {
 			t.Errorf("%v: got %d %s, want %d with an error body", c.err, rec.Code, rec.Body, c.code)
@@ -437,5 +423,102 @@ func TestFinishCallerGaveUp(t *testing.T) {
 		if l := logs.String(); !strings.Contains(l, "level=INFO") || strings.Contains(l, "level=ERROR") {
 			t.Errorf("%v: want one quiet info line, got %q", c.err, l)
 		}
+	}
+}
+
+// A nil Ping skips the check (200); a Ping that errors answers 503 and says why.
+func TestHealthzPingsDatabase(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		ping func(context.Context) error
+		code int
+		body string
+	}{
+		{"no database", nil, 200, `"ok"`},
+		{"up", func(context.Context) error { return nil }, 200, `"ok"`},
+		{"down", func(context.Context) error { return context.DeadlineExceeded }, 503, `database unreachable`},
+	} {
+		h := NewHandler(Deps{Teach: &fakes.TeachEngine{}, Ping: c.ping})
+		rec := do(h, "GET", "/healthz", "")
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.body) {
+			t.Errorf("%s: got %d %s", c.name, rec.Code, rec.Body)
+		}
+	}
+}
+
+// okTurns answers every turn with one token, so the handler's own limits are what the test sees.
+type okTurns struct{ *fakes.TeachEngine }
+
+func (okTurns) Turn(context.Context, string, string, string) (<-chan domain.Delta, error) {
+	ch := make(chan domain.Delta, 1)
+	ch <- domain.Delta{Text: "why?"}
+	close(ch)
+	return ch, nil
+}
+
+func TestTurnTextAndCountCaps(t *testing.T) {
+	t.Setenv("RATE_TURNS_PER_MIN", "1000") // this test is about the per-session count, not the per-minute rate
+	clock := fakes.NewClock()
+	h := NewHandler(Deps{Teach: okTurns{&fakes.TeachEngine{}}, Sched: &fakes.Scheduler{Clock: clock}, Subjects: &memSubjects{}, Clock: clock})
+	long := strings.Repeat("a", maxTurnChars+1)
+	for _, body := range []string{`{"transcript":"` + long + `"}`, `{"transcript":"x","latex":"` + long + `"}`} {
+		rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", body)
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "too long") {
+			t.Errorf("oversized turn: got %d %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", `{"transcript":"`+strings.Repeat("a", maxTurnChars)+`"}`); rec.Code != 200 {
+		t.Errorf("a turn at exactly the cap: got %d, want 200", rec.Code)
+	}
+	for i := 2; i <= maxTurns; i++ {
+		if rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", `{"transcript":"hi"}`); rec.Code != 200 {
+			t.Fatalf("turn %d: got %d", i, rec.Code)
+		}
+	}
+	rec := do(h, "POST", "/v1/teach/sessions/long-text/turns", `{"transcript":"hi"}`)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "This session is long enough. Press Finish.") {
+		t.Errorf("turn %d: got %d %s", maxTurns+1, rec.Code, rec.Body)
+	}
+	if rec := do(h, "POST", "/v1/teach/sessions/other/turns", `{"transcript":"hi"}`); rec.Code != 200 {
+		t.Errorf("another session is not affected: got %d", rec.Code)
+	}
+}
+
+// slowFinish is a checker that takes longer than the server's write timeout.
+type slowFinish struct {
+	*fakes.TeachEngine
+	wait time.Duration
+}
+
+func (s slowFinish) Finish(ctx context.Context, id string) (domain.Report, error) {
+	select {
+	case <-time.After(s.wait):
+	case <-ctx.Done():
+		return domain.Report{}, ctx.Err()
+	}
+	return domain.Report{SessionID: id}, nil
+}
+
+// The real server uses a 30 s write timeout (wire.go). A 40 s Finish must still
+// reach the student; a plain handler without the longer deadline would not.
+func TestFinishOutlivesWriteTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("sleeps 40 s")
+	}
+	clock := fakes.NewClock()
+	h := NewHandler(Deps{Teach: slowFinish{&fakes.TeachEngine{}, 40 * time.Second}, Sched: &fakes.Scheduler{Clock: clock}, Subjects: &memSubjects{}, Clock: clock})
+	srv := httptest.NewUnstartedServer(h)
+	srv.Config.ReadHeaderTimeout, srv.Config.ReadTimeout = 5*time.Second, 15*time.Second
+	srv.Config.WriteTimeout, srv.Config.IdleTimeout = 30*time.Second, 2*time.Minute // same as Open in wire.go
+	srv.Start()
+	defer srv.Close()
+	c := &http.Client{Timeout: 90 * time.Second}
+	resp, err := c.Post(srv.URL+"/v1/teach/sessions/x/finish", "application/json", nil)
+	if err != nil {
+		t.Fatalf("slow finish lost its reply: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != 200 {
+		t.Errorf("slow finish: got %d, want 200", resp.StatusCode)
 	}
 }

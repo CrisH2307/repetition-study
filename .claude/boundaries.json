@@ -424,5 +424,161 @@
       "docs/SECURITY.md",
       "rpi/P3-HARDEN/"
     ]
+  },
+  "F1-CHECKER-HARDEN": {
+    "branch": "NEEDS_CRIS_REVIEW/checker-harden*",
+    "allow": [
+      "internal/checker/checker.go",
+      "internal/checker/verify.go",
+      "internal/checker/checker_test.go",
+      "internal/checker/verify_test.go",
+      "rpi/F1-CHECKER-HARDEN/"
+    ]
+  },
+  "F2-SCOPED-SOURCES": {
+    "branch": "NEEDS_CRIS_REVIEW/scoped-sources*",
+    "allow": [
+      "internal/app/owner.go",
+      "internal/app/owner_test.go",
+      "rpi/F2-SCOPED-SOURCES/"
+    ]
+  },
+  "F3-API-LIMITS": {
+    "branch": "NEEDS_CRIS_REVIEW/api-limits*",
+    "allow": [
+      "internal/app/handlers.go",
+      "internal/app/middleware.go",
+      "internal/app/middleware_test.go",
+      "internal/app/handlers_test.go",
+      "render.yaml",
+      "rpi/F3-API-LIMITS/"
+    ]
+  },
+  "F4-STUDENT-GUARD": {
+    "branch": "NEEDS_CRIS_REVIEW/student-guard*",
+    "allow": [
+      "internal/teach/student.go",
+      "internal/teach/engine.go",
+      "internal/teach/leak_test.go",
+      "internal/teach/engine_test.go",
+      "rpi/F4-STUDENT-GUARD/"
+    ]
+  },
+  "F5-WEB-HEADERS": {
+    "branch": "NEEDS_CRIS_REVIEW/web-headers*",
+    "allow": [
+      "vercel.json",
+      "web/src/api.ts",
+      "web/src/api.test.ts",
+      "rpi/F5-WEB-HEADERS/"
+    ]
+  },
+  "F6-SHARE-CAPS": {
+    "branch": "NEEDS_CRIS_REVIEW/share-caps*",
+    "allow": [
+      "internal/share/share.go",
+      "internal/share/share_test.go",
+      "rpi/F6-SHARE-CAPS/"
+    ]
+  },
+  "F7-PDF-SAFE": {
+    "branch": "NEEDS_CRIS_REVIEW/pdf-safe*",
+    "allow": [
+      "internal/course/pdf.go",
+      "internal/course/course_test.go",
+      "rpi/F7-PDF-SAFE/"
+    ]
+  },
+  "F8-REDESIGN-A": {
+    "branch": "NEEDS_CRIS_REVIEW/redesign-a*",
+    "allow": [
+      "web/src/style.css",
+      "web/src/App.tsx",
+      "web/src/Teach.tsx",
+      "web/src/App.test.tsx",
+      "web/index.html",
+      "web/e2e/",
+      "docs/design/DESIGN.md",
+      "rpi/F8-REDESIGN-A/"
+    ]
+  },
+  "F9-REDESIGN-B": {
+    "branch": "NEEDS_CRIS_REVIEW/redesign-b*",
+    "allow": [
+      "web/src/Course.tsx",
+      "web/src/Pilot.tsx",
+      "web/src/Share.tsx",
+      "web/src/style.css",
+      "web/src/App.tsx",
+      "web/e2e/",
+      "docs/design/DESIGN.md",
+      "rpi/F9-REDESIGN-B/"
+    ]
+  },
+  "F10-SECURITY-DOC": {
+    "branch": "NEEDS_CRIS_REVIEW/security-doc*",
+    "allow": [
+      "docs/SECURITY.md",
+      "rpi/F10-SECURITY-DOC/"
+    ]
+  },
+  "H1-GUARD-HOOK": {
+    "branch": "NEEDS_CRIS_REVIEW/guard-hook*",
+    "allow": [
+      ".claude/hooks/guard.py",
+      ".claude/hooks/test_guard.py",
+      ".claude/boundaries.json",
+      "rpi/H1-GUARD-HOOK/"
+    ]
+  },
+  "H2-MAKE-CHECK": {
+    "branch": "NEEDS_CRIS_REVIEW/make-check*",
+    "allow": [
+      ".github/workflows/ci.yml",
+      "Makefile",
+      ".golangci.yml",
+      "rpi/H2-MAKE-CHECK/"
+    ]
+  },
+  "H3-ARCHTEST": {
+    "branch": "NEEDS_CRIS_REVIEW/archtest*",
+    "allow": [
+      "internal/archtest/",
+      "rpi/H3-ARCHTEST/"
+    ]
+  },
+  "H4-VERIFY-PR": {
+    "branch": "NEEDS_CRIS_REVIEW/verify-pr*",
+    "allow": [
+      ".claude/skills/verify-pr/",
+      ".github/PULL_REQUEST_TEMPLATE.md",
+      "rpi/H4-VERIFY-PR/"
+    ]
+  },
+  "H5-RELEASE-CHECK": {
+    "branch": "NEEDS_CRIS_REVIEW/release-check*",
+    "allow": [
+      "scripts/release_check.sh",
+      "docs/RELEASE.md",
+      ".github/PULL_REQUEST_TEMPLATE/release.md",
+      "rpi/H5-RELEASE-CHECK/"
+    ]
+  },
+  "H6-RULE-TABLE": {
+    "branch": "NEEDS_CRIS_REVIEW/rule-table*",
+    "allow": [
+      "CLAUDE.md",
+      "docs/CLAUDE-CODE-SETUP.md",
+      "rpi/H6-RULE-TABLE/"
+    ]
+  },
+  "H7-ONE-OWNER": {
+    "branch": "NEEDS_CRIS_REVIEW/one-owner*",
+    "allow": [
+      "internal/teach/engine.go",
+      "internal/teach/engine_test.go",
+      "internal/checker/",
+      "rpi/H7-ONE-OWNER/"
+    ]
   }
 }

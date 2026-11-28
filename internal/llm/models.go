@@ -17,7 +17,11 @@ var modelsJSON []byte
 
 // ModelInfo is one models.json entry. Ids and prices live there, never in code.
 type ModelInfo struct {
-	Vendor      string  `json:"vendor"` // "gemini", "anthropic" or "openrouter"; empty means guess from the id prefix
+	Vendor string `json:"vendor"` // "gemini", "anthropic", "openrouter" or "openai"; empty means guess from the id prefix
+	// The next three are for vendor "openai": any OpenAI-compatible provider (Groq, ...).
+	BaseURL     string  `json:"base_url"` // e.g. https://api.groq.com/openai/v1
+	KeyEnv      string  `json:"key_env"`  // env var that holds the API key
+	WireID      string  `json:"wire_id"`  // model id sent upstream; empty means the models.json id
 	InPerMTok   float64 `json:"in_per_mtok"`
 	OutPerMTok  float64 `json:"out_per_mtok"`
 	Source      string  `json:"source"`
@@ -47,7 +51,7 @@ func DefaultModels() Models {
 	return m
 }
 
-// Vendor returns "gemini", "anthropic" or "openrouter" for a model id.
+// Vendor returns "gemini", "anthropic", "openrouter" or "openai" for a model id.
 func (m Models) Vendor(id string) (string, error) {
 	if v := m.Models[id].Vendor; v != "" {
 		return v, nil
