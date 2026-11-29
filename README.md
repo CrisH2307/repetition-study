@@ -15,7 +15,7 @@ Explain a topic to an AI student. See the exact line from your own notes for any
   <tr>
     <td valign="top"><b>1. Explain</b><br>Your notes are hidden. The AI student only asks questions.</td>
     <td valign="top"><b>2. Check</b><br>Each gap shows the exact sentence from your notes.</td>
-    <td valign="top"><b>3. Come back</b><br>A topic with gaps returns sooner.</td>
+    <td valign="top"><b>3. Come back</b><br>A topic with gaps comes back on your Today list.</td>
   </tr>
 </table>
 
