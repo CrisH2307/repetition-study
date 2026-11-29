@@ -26,7 +26,10 @@ h1 { font:600 clamp(34px, 6.2vw, 60px)/1.08 var(--serif); letter-spacing:-.02em;
 .pitch p { max-width:34em; margin-top:24px; font-size:20px; line-height:1.45; }
 .pitch .invite { margin-top:16px; font-size:15px; color:var(--soft); }
 .screen { margin:0; justify-self:center; }
-.screen img { width:min(320px, 100%); border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
+.screen img, .screen video { display:block; width:min(320px, 100%); height:auto; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
+.screen .still { display:none; }
+/* No script on this page: with reduced motion the video is hidden and the still shows. */
+@media (prefers-reduced-motion: reduce) { .screen video { display:none; } .screen .still { display:block; } }
 figcaption { margin-top:12px; font-size:13px; color:var(--soft); text-align:center; }
 
 main > section + section { border-top:1px solid var(--rule); padding-block:48px; }
