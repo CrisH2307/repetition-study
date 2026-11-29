@@ -4,40 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="description" content="Explain a topic to an AI student that only asks questions. See the exact line from your own notes for anything you got wrong.">
 <title>{{NAME}}</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header class="top">
+<span class="name">{{NAME}}</span>
+<a href="https://github.com/CrisH2307/repetition-study/blob/main/docs/STUDENT-GUIDE.md">Student guide</a>
+</header>
 <main>
-<h1>{{NAME}}</h1>
-<p>You teach a concept to an AI student, in your own words. A checker then compares what you taught with your own course notes and quotes the lines that disagree.</p>
+<section class="hero">
+<div class="pitch">
+<h1>Explain it. Then see the exact line you got wrong.</h1>
+<p>You explain a topic to an AI student that only asks questions. A checker compares what you said with your own notes.</p>
+<p class="invite">Sign-in is by private invite link. Ask Cris for one.</p>
+</div>
+<figure class="screen">
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="img/still.png">
+<img src="img/teach.webp" width="320" height="640" alt="A student explains the passé composé. The AI student asks two questions. The results show one mistake with the exact sentence from the notes, and the next review moves to tomorrow.">
+</picture>
+<figcaption>The real app, with made-up French notes.</figcaption>
+</figure>
+</section>
 
-<h2>How it works</h2>
-<ol>
-<li>Teach: explain the idea to the AI student in your own words. You can write formulas in LaTeX, a standard math format.</li>
-<li>Check: the checker quotes your own notes where you were wrong or left something out.</li>
-<li>Review: the quotes move your review dates, and the dates set next week's plan.</li>
+<section aria-labelledby="how">
+<h2 id="how">How it works</h2>
+<ol class="steps">
+<li>
+<img src="img/step-explain.png" width="390" height="244" loading="lazy" alt="The student's explanation, then a question from the AI student.">
+<h3>Explain</h3>
+<p>Your notes are hidden. The AI student only asks questions. It never gives the answer.</p>
+</li>
+<li>
+<img src="img/step-check.png" width="390" height="244" loading="lazy" alt="A result marked Not right, with a correction and a quote from the notes.">
+<h3>Check</h3>
+<p>Each gap comes with <mark>the exact sentence from your notes</mark>.</p>
+</li>
+<li>
+<img src="img/step-back.png" width="390" height="244" loading="lazy" alt="Next review: Saturday is crossed out, Sunday is the new date.">
+<h3>Come back</h3>
+<p>A topic with gaps returns sooner, on your Today list and in your week plan.</p>
+</li>
 </ol>
+</section>
 
-<h2>Measured so far</h2>
-<p>Checker test, 2026-11-16. All 8 checks met their bar.</p>
-<ul>
-<li>Wrong claims flagged: 12 of 12.</li>
-<li>Missing claims caught: 13 of 13.</li>
-<li>Correct claims marked wrong: 0 of 34.</li>
-<li>Quotes that are exact course text: 13 of 13.</li>
-</ul>
-<p><a href="https://github.com/CrisH2307/repetition-study/blob/main/eval/results/gate-2026-11-16-run2.md">Full results</a></p>
+<section class="plain" aria-labelledby="privacy">
+<h2 id="privacy">Privacy</h2>
+<p>To run the check, your text is sent to an outside AI model. No other student sees your notes, and you can download or delete everything in Settings.</p>
+</section>
 
-<h2>Privacy</h2>
-<ul>
-<li>Your app server runs in the US. The database region is being confirmed.</li>
-<li>Your text is sent to an outside AI model provider. The provider's location is being confirmed.</li>
-<li>You can download or delete your data at any time.</li>
-</ul>
-
-<h2>Invite</h2>
-<p><a class="btn" href="mailto:invite@example.invalid?subject=Invite%20request">Request an invite</a></p>
+<section class="plain" aria-labelledby="signin">
+<h2 id="signin">Sign in</h2>
+<p>Invite only. Ask Cris for your private link, and keep it to yourself. It works like a password.</p>
+</section>
 </main>
+<footer>
+<p><a href="https://github.com/CrisH2307/repetition-study/blob/main/docs/STUDENT-GUIDE.md">Student guide</a> <a href="https://github.com/CrisH2307/repetition-study/blob/main/eval/results/gate-2026-11-16-run2.md">How the checker was tested</a></p>
+</footer>
 </body>
 </html>
