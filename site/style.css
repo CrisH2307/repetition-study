@@ -41,7 +41,6 @@ h3::before { content:counter(step) ". "; color:var(--soft); font-weight:400; fon
 .steps p { margin-top:4px; color:var(--soft); max-width:30em; }
 mark { background:linear-gradient(transparent 12%, var(--marker) 12% 88%, transparent 88%); color:var(--ink); padding-inline:2px; }
 .film video { display:block; width:min(320px, 100%); height:auto; margin-top:24px; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
-.plain p { margin-top:12px; max-width:36em; font:20px/1.45 var(--serif); }
 
 
 @media (min-width:700px) {
