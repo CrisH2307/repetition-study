@@ -1,110 +1,109 @@
 # Space Repetition: student guide
 
-## What this is
+You explain a topic. An AI student asks questions. Then you see the exact line from your notes for anything you got wrong.
 
-You explain a topic to an AI student. The AI student only asks questions. It never teaches you. Then the app compares your explanation with your own notes and shows you the exact sentence from your notes for anything you got wrong or missed. Topics you got wrong come back sooner.
+<p align="center"><img src="guide-images/teach.gif" width="300" alt="The whole loop: explain, answer two questions, finish, see the results"></p>
 
-## What you need
+The yellow ring in each picture shows what to press. The pictures use made-up French notes.
 
-- The private sign-in link Cris sends you.
-- A phone or a laptop with internet.
-- Your own course notes, as a PDF or as text you can paste.
+## Set up once
 
-## First time
+You need the sign-in link from Cris and your own notes (a PDF, or text you can paste).
 
-1. Open the link Cris sent. The first visit can take about a minute to wake up. You will see "Waking up the server." Do not refresh. 
-2. Read "Before you start" and press **I agree**.
-3. You land on **Today**. At the top you see four tabs: **Today**, **Courses**, **Week**, **Settings**.
+### 1. Open your link
 
-![Today](guide-images/02-today.png)
+The first open can take a minute ("Waking up the server"). Wait, do not refresh. Then press **I agree**.
 
-## Add your course and notes
+### 2. Add a course
 
-1. Open **Courses**. Under "Add a course", type a course name (for example "French") and the hours you plan to study each week. Press **Add course**.
-2. Press the course name to open it.
+**Courses** tab. Type a name and your hours a week. Press **Add course**, then press the course name.
 
-![Add a course](guide-images/03-add-course.png)
-3. Find **Notes**, then **Add notes**. Choose a PDF (up to 20 MB), or type a title and paste your text. Press **Add notes**.
-4. Wait while it says "Reading the file...". Then press **Check pages**.
+<img src="guide-images/add-course.png" width="300" alt="Add a course form with the Add course button ringed">
 
-![Add notes](guide-images/04-add-notes.png)
+### 3. Add your notes
 
-## Check each page and mark it Ready
+Open **Add notes**. Choose a PDF or paste text. Press **Add notes**, wait, then press **Check pages**.
 
-1. On each page, read the text next to the picture. Fix anything wrong.
-2. Press **Mark Ready**. 
+<img src="guide-images/add-notes.png" width="300" alt="Add notes form with pasted text and the Add notes button ringed">
 
-![Mark Ready](guide-images/06-mark-ready.png)
-3. Only Ready pages are used. If you need to change a Ready page, press **Needs checking again** first.
+### 4. Mark each page Ready
 
-## Add key ideas
+Read the text. Fix anything wrong. Press **Mark Ready**. Only Ready pages are used.
 
-A key idea is one short thing you must be able to explain. Each one needs an exact quote from your notes.
+<img src="guide-images/mark-ready.png" width="300" alt="A page of notes with the Mark Ready button ringed">
 
-1. On the course page, open **Topics**. Open **New topic**, type a topic name, press **Add topic**.
-2. Open **Key ideas** on that topic. Under "Add a key idea", write the idea in your own words.
-3. Under "Where it is in your notes", choose a passage. The passage appears in "Exact words from that passage".
-4. Delete everything except the words that back up your idea. The words must match your notes exactly, with the same accents and punctuation.
-5. Press **Add key idea**.
+### 5. Add key ideas
 
-![Add key idea](guide-images/08-add-key-idea.png)
+A key idea is one short thing you must be able to explain.
 
-You need at least one key idea before you can start a topic. Keep each key idea short.
+On the course page open **New topic** and add a topic. Open **Key ideas** on it. Write the idea, choose the passage, then delete words until only the ones that back it up are left. Press **Add key idea**.
 
-## Your daily routine
+<img src="guide-images/key-idea.png" width="300" alt="Add a key idea form with the exact words box and the Add key idea button ringed">
 
-1. Open **Today**. It lists topics for today. Press **Start** on a topic.
-2. Explain the topic in the box "Your explanation". Press **Send**.
+Do not retype the words. They must match your notes exactly, accents included.
 
-![Teach](guide-images/10-teach.png) The AI student asks a question. Answer it the same way. Math typing is optional: formulas go between dollar signs, and you can ignore this.
-3. When you are done, press **Finish**.
-4. Rate yourself on each point: **Right**, **Not sure** or **Wrong**. This is only for you. It changes nothing. Then press **Show my results**.
+## Every day
 
-![Rate yourself](guide-images/12-rate-yourself.png)
-5. Read "Your results". Each point is marked Correct, Partly right, Not right or Not mentioned. For a gap you see the exact quote from your notes. At the top, "Next review" shows the new date.
+### 1. Press Start
 
-![Your results](guide-images/13-results.png)
-6. Press **Back to Today**.
-7. Open **Week** to see your plan for the week and the hours for each course.
+**Today** lists your topics.
 
-![Week](guide-images/15-week.png)
+<img src="guide-images/today.png" width="300" alt="Today list with three topics and the first Start button ringed">
 
-If a result looks wrong to you, press "I think this check is wrong". A person will read it.
+### 2. Explain
 
-## Using it for French
+Write what you know. Press **Send**. Your notes stay hidden.
 
-Make one topic for each thing you study. Good key ideas, each quoted from your own course notes:
+<img src="guide-images/explain.png" width="300" alt="An explanation typed in the box with the Send button ringed">
 
-- A grammar rule, for example when to use avoir or être.
-- A verb pattern, for example how a verb ends in the present for je, tu, il.
-- When to use a tense, for example passé composé or imparfait.
+### 3. Answer, then Finish
 
-Keep each key idea to one rule. You can explain in English or in French. If the AI student answers strangely in French, tell Cris.
+The AI student asks a question. It never gives the answer. Reply as many times as you like, then press **Finish**.
 
-## Privacy
+<img src="guide-images/questions.png" width="300" alt="Two questions from the AI student with the Finish button ringed">
 
-Only you see your notes. Other students never see them.
-In **Settings** you can press **Download my data** to get everything, or **Delete my account** to remove everything. Keep your sign-in link private. It works like a password.
+### 4. Guess how you did
+
+**Right**, **Not sure** or **Wrong** for each point. This is only for you. Press **Show my results**.
+
+<img src="guide-images/rate.png" width="300" alt="Three points each with Right, Not sure, Wrong, and the Show my results button ringed">
+
+### 5. Read your results
+
+The new review date is at the top. Each gap shows the exact sentence from your notes.
+
+<img src="guide-images/results.png" width="300" alt="Results: next review moved to Sunday, one point Correct, one Not right with a quote from the notes, one Not mentioned">
+
+If a result looks wrong, press **I think this check is wrong**. A person reads it.
+
+### 6. See your week
+
+**Week** shows your plan and your hours.
+
+<img src="guide-images/week.png" width="300" alt="Week view with hours per course and a day by day schedule">
 
 ## Questions
 
-**It is slow to open.**
-The server rests when nobody uses it. The first open can take about a minute. Wait, then it works normally.
+**Slow to open?**
+The server rests when nobody uses it. Wait about a minute.
 
-**My quote is refused.**
-The app says "That quote is not word for word on the page, or it is too short." Choose the passage again, then delete words until only the part you need is left. Do not retype it. Copy it, so the accents match.
+**"That quote is not word for word on the page"?**
+Choose the passage again and delete words. Do not retype.
 
-**It says "Not checked yet."**
-The check did not run. Your explanation is saved and your review date does not change. Press **Try the check again**, or **Try later**. If it keeps happening, ask Cris.
+**"Not checked yet"?**
+The check did not run. Your explanation is saved and your review date did not move. Press **Try the check again**.
 
-**I lost my session.**
-If you see "You are signed out", open your sign-in link again. If you leave or reload the page while teaching, the conversation is lost. Start the topic again from **Today**. Your notes and key ideas are kept.
+**Left the page while explaining?**
+That conversation is lost. Start the topic again from **Today**. Your notes and key ideas are kept.
 
-**How do I use another device?**
+**"You are signed out"?**
+Open your sign-in link again. Keep the link private. It works like a password.
+
+**Can I explain in French?**
+Yes, French or English. Keep each key idea to one rule, for example when to use avoir or être.
+
+**Who sees my notes?**
+No other student. To run the check, your text is sent to an AI model. **Settings** has **Download my data** and **Delete my account**.
+
+**Anything else?**
 Ask Cris.
-
-**Is the check turned on yet?**
-Ask Cris.
-
-**Who do I ask?**
-Cris.
