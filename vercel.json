@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd web && npm ci",
-  "buildCommand": "cd web && npm run build",
+  "buildCommand": "cd web && npm run build && cd .. && NAME=\"Space Repetition\" BASE=/welcome/ sh site/build.sh && mkdir -p web/dist/welcome && cp -R site/dist/. web/dist/welcome/",
   "outputDirectory": "web/dist",
   "headers": [
     {
@@ -17,6 +17,8 @@
   "rewrites": [
     { "source": "/v1/:path*", "destination": "https://repetition-study.onrender.com/v1/:path*" },
     { "source": "/healthz", "destination": "https://repetition-study.onrender.com/healthz" },
-    { "source": "/((?!v1/|healthz).*)", "destination": "/index.html" }
+    { "source": "/welcome", "destination": "/welcome/index.html" },
+    { "source": "/welcome/", "destination": "/welcome/index.html" },
+    { "source": "/((?!v1/|healthz|welcome/).*)", "destination": "/index.html" }
   ]
 }
