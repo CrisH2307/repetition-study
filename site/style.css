@@ -24,10 +24,11 @@ p { margin:0; text-wrap:pretty; }
 .hero { display:grid; gap:32px; padding-block:24px 48px; }
 h1 { font:600 clamp(34px, 6.2vw, 60px)/1.08 var(--serif); letter-spacing:-.02em; }
 .pitch p { max-width:34em; margin-top:24px; font-size:20px; line-height:1.45; }
-.pitch .invite { margin-top:16px; font-size:15px; color:var(--soft); }
 .screen { margin:0; justify-self:center; }
-.screen img { width:min(320px, 100%); border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
-figcaption { margin-top:12px; font-size:13px; color:var(--soft); text-align:center; }
+.screen img, .screen video { display:block; width:100%; height:auto; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
+.screen .still { display:none; }
+/* No script on this page: with reduced motion the video is hidden and the still shows. */
+@media (prefers-reduced-motion: reduce) { .screen video { display:none; } .screen .still { display:block; } }
 
 main > section + section { border-top:1px solid var(--rule); padding-block:48px; }
 main { padding-bottom:24px; }
@@ -39,13 +40,12 @@ h3 { margin-top:16px; font-size:20px; letter-spacing:-.01em; }
 h3::before { content:counter(step) ". "; color:var(--soft); font-weight:400; font-variant-numeric:tabular-nums; }
 .steps p { margin-top:4px; color:var(--soft); max-width:30em; }
 mark { background:linear-gradient(transparent 12%, var(--marker) 12% 88%, transparent 88%); color:var(--ink); padding-inline:2px; }
+.note { border-top:1px solid var(--rule); padding-top:24px; font-size:13px; color:var(--soft); }
 .film video { display:block; width:min(320px, 100%); height:auto; margin-top:24px; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
-.film p { margin-top:12px; font-size:13px; color:var(--soft); }
-.plain p { margin-top:12px; max-width:36em; font:20px/1.45 var(--serif); }
 
 
 @media (min-width:700px) {
   .top, main { padding-inline:24px; }
-  .hero { grid-template-columns:minmax(0, 1fr) 320px; align-items:center; gap:48px; padding-block:48px 72px; }
+  .hero { grid-template-columns:minmax(0, 1fr) minmax(0, 1.2fr); align-items:center; gap:48px; padding-block:48px 72px; }
   .steps { grid-template-columns:repeat(3, 1fr); gap:24px; }
 }
