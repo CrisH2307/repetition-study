@@ -138,3 +138,20 @@ func TestBadZoneAndDeterminism(t *testing.T) {
 		t.Fatal("not deterministic")
 	}
 }
+
+func TestWeekDateFromAPIWestOfUTC(t *testing.T) {
+	// The handler sends ?week=2026-11-23 as 2026-11-23T00:00:00Z. In Toronto that
+	// instant is still Sunday the 22nd; the plan must still start Monday the 23rd.
+	st := state("America/Toronto", domain.ConceptState{ConceptID: "n", Name: "New"})
+	now := *tp("2026-11-29T15:00:00Z") // Sun 10:00 local
+	w, err := Today{}.Week(st, *tp("2026-11-23T00:00:00Z"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !w.WeekStart.Equal(*tp("2026-11-23T05:00:00Z")) || !w.Days[6].Date.Equal(*tp("2026-11-29T05:00:00Z")) {
+		t.Fatalf("week %v, last day %v", w.WeekStart, w.Days[6].Date)
+	}
+	if len(w.Days[6].Items) != 1 { // never taught: sits on today, Sunday
+		t.Fatalf("today has %d items", len(w.Days[6].Items))
+	}
+}
