@@ -580,5 +580,12 @@
       "internal/checker/",
       "rpi/H7-ONE-OWNER/"
     ]
+  },
+  "G1-STUDENT-GUIDE": {
+    "branch": "NEEDS_CRIS_REVIEW/student-guide*",
+    "allow": [
+      "docs/STUDENT-GUIDE.md",
+      "README.md"
+    ]
   }
 }
