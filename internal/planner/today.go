@@ -160,7 +160,9 @@ func (Today) Week(st domain.StudyState, weekStart, now time.Time) (domain.WeekPl
 		return domain.WeekPlan{}, err
 	}
 	today := civil(now, loc)
-	wk := civil(weekStart, loc)
+	// weekStart is a calendar date (the API parses ?week=YYYY-MM-DD as 00:00 UTC).
+	// Reading it in loc would move it a day back for anyone west of UTC.
+	wk := civil(weekStart, time.UTC)
 	floor := today
 	if wk.After(today) {
 		floor = wk
