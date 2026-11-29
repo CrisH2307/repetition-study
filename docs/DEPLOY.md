@@ -97,6 +97,7 @@ Sign in with the invite link, open a study chat, and watch the AI student's repl
 2. Root Directory: the repo root. Framework Preset: Other. `vercel.json` sets build, output and the API address.
 3. Production branch: `main`.
 4. Deploy. Open the Vercel URL. `/healthz` should say ok (the API may need a minute to wake).
+5. The same build also puts the landing page from `site/` at `/welcome`. Open `<your Vercel address>/welcome`: you should see the page with its pictures. It needs no sign-in.
 
 ## G. Rollback
 
