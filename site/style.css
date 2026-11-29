@@ -25,7 +25,7 @@ p { margin:0; text-wrap:pretty; }
 h1 { font:600 clamp(34px, 6.2vw, 60px)/1.08 var(--serif); letter-spacing:-.02em; }
 .pitch p { max-width:34em; margin-top:24px; font-size:20px; line-height:1.45; }
 .screen { margin:0; justify-self:center; }
-.screen img, .screen video { display:block; width:min(320px, 100%); height:auto; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
+.screen img, .screen video { display:block; width:100%; height:auto; border:1px solid var(--rule); border-radius:12px; background:var(--surface); }
 .screen .still { display:none; }
 /* No script on this page: with reduced motion the video is hidden and the still shows. */
 @media (prefers-reduced-motion: reduce) { .screen video { display:none; } .screen .still { display:block; } }
@@ -48,6 +48,6 @@ mark { background:linear-gradient(transparent 12%, var(--marker) 12% 88%, transp
 
 @media (min-width:700px) {
   .top, main { padding-inline:24px; }
-  .hero { grid-template-columns:minmax(0, 1fr) 320px; align-items:center; gap:48px; padding-block:48px 72px; }
+  .hero { grid-template-columns:minmax(0, 1fr) minmax(0, 1.2fr); align-items:center; gap:48px; padding-block:48px 72px; }
   .steps { grid-template-columns:repeat(3, 1fr); gap:24px; }
 }
