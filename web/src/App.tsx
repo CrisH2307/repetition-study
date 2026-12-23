@@ -3,6 +3,7 @@ import { SIGNED_OUT, Today, TodayItem, User, WeekPlan, getToday, listClaims, get
 import { Session, TeachFlow } from './Teach'
 import { Course, Courses, PageCheck } from './Course'
 import { Shared } from './Share'
+import { Face } from './Face'
 import { CONSENT_VERSION, Consent, FeedbackCard, Guide, Settings, flag } from './Pilot'
 
 const dayWord = { weekday: 'short', month: 'short', day: 'numeric' } as const
@@ -42,6 +43,7 @@ async function untilAwake<T>(f: () => Promise<T>, ms: number): Promise<T> {
 function Gate({ children }: { children: React.ReactNode }) {
   return (
     <main className="gate">
+      <Face />
       <h1>Space Repetition</h1>
       <p className="lead">Teach a topic to an AI student. Then see what to review.</p>
       {children}
@@ -165,7 +167,7 @@ export function App({ wakeMs = 120000 }: { wakeMs?: number }) {
   )
 }
 
-// Tab icons: 24 px grid, one 1.75 px round stroke. Shown on phones only.
+// Tab icons: 24 px grid, one 2 px round stroke.
 const ICON = {
   today: 'M4 6l1.5 1.5L8.5 4.5M4 12l1.5 1.5L8.5 10.5M4 18l1.5 1.5L8.5 16.5M12 6h8M12 12h8M12 18h8',
   courses: 'M12 6.5C10.5 5 8 4.5 4 4.5v13c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-13c-4 0-6.5.5-8 2zM12 6.5v13',
@@ -173,7 +175,7 @@ const ICON = {
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
 }
 const Icon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 )
 
 /** Start button with its own busy and error state. `quiet` is the outlined look, for every row but the next one to do. */
@@ -204,7 +206,7 @@ function LoadError({ text, retry }: { text: string; retry: () => void }) {
 
 function HoursBox({ rows, title }: { rows: { subject_id: string; name: string; hours_used: number; hours_budget: number; reason: string }[]; title: string }) {
   return (
-    <aside className="card" aria-label={title}>
+    <aside className="budget" aria-label={title}>
       <h3>{title}</h3>
       {rows.map((c) => (
         <div key={c.subject_id} className="hours">
@@ -227,35 +229,42 @@ function TodayView({ start, user }: { start: Start; user: User }) {
   const items = t.courses.flatMap((c) => c.items)
   const minutes = t.courses.reduce((n, c) => n + c.minutes, 0)
   return (
-    <>
-      <h1>{items.length ? `${minutes} min today, ${items.length} ${items.length === 1 ? 'topic' : 'topics'}` : 'Nothing due today'}</h1>
-      <p className="sub">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-      {t.courses.length === 0 && <p>Nothing to study today. <a href="#/courses">Add a course</a></p>}
-      {t.courses.map((c) => (
-        <section key={c.subject_id}>
-          <h2 className="group">{c.name} <small>{c.minutes} min</small></h2>
-          <ul className="rows">
-            {c.items.length === 0 && <li className="topic"><small>Nothing due in this course today.</small></li>}
-            {c.items.map((it) => <TopicRow key={it.concept_id + it.kind} it={it} start={start} quiet={it !== items[0]} />)}
-          </ul>
-        </section>
-      ))}
-      {t.study_time.length > 0 && <HoursBox rows={t.study_time} title="Study Time" />}
-      <Guide user={user} hasCourse={t.courses.length > 0} />
-      <details className="quiet"><summary>One question about the app (optional)</summary><FeedbackCard /></details>
-    </>
+    <div className="todayview">
+      <header>
+        <h1>{items.length ? <><span>{minutes} min today,</span> <span>{items.length} {items.length === 1 ? 'topic' : 'topics'}</span></> : 'Nothing due today'}</h1>
+        <p className="sub">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+      </header>
+      <div className="queue">
+        {t.courses.length === 0 && <p>Nothing to study today. <a href="#/courses">Add a course</a></p>}
+        {t.courses.map((c) => (
+          <section key={c.subject_id}>
+            <h2 className="group">{c.name} <small>{c.minutes} min</small></h2>
+            <ul className="rows">
+              {c.items.length === 0 && <li className="topic"><small>Nothing due in this course today.</small></li>}
+              {c.items.map((it) => <TopicRow key={it.concept_id + it.kind} it={it} start={start} next={it === items[0]} />)}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <div className="side">
+        {t.study_time.length > 0 && <HoursBox rows={t.study_time} title="Study Time" />}
+        <Guide user={user} hasCourse={t.courses.length > 0} />
+        <details className="quiet"><summary>One question about the app (optional)</summary><FeedbackCard /></details>
+      </div>
+    </div>
   )
 }
 
-function TopicRow({ it, start, quiet }: { it: TodayItem; start: Start; quiet: boolean }) {
+/** One topic to do. `next` is the first one: it leads the screen, and has the only filled Start. */
+function TopicRow({ it, start, next }: { it: TodayItem; start: Start; next: boolean }) {
   const due = dueText(it.due_at)
   return (
-    <li className="topic">
+    <li className={next ? `topic next${it.concept_name.length > 26 ? ' long' : ''}` : 'topic'}>
       <div><strong>{it.concept_name}</strong>
         <div><span className={it.kind === 'teach' ? 'chip teach' : 'chip'}>{it.kind === 'teach' ? 'Teach' : 'Recall'}</span>
           <small>{it.minutes} min. </small><small className={due.soon ? 'soon' : ''}>{due.text}</small></div>
         {it.reason && <div className="note">{it.reason}</div>}</div>
-      <StartButton id={it.concept_id} name={it.concept_name} start={start} quiet={quiet} course={it.subject_id} />
+      <StartButton id={it.concept_id} name={it.concept_name} start={start} quiet={!next} course={it.subject_id} />
     </li>
   )
 }

@@ -46,7 +46,7 @@ export function Guide({ user, hasCourse }: { user: User; hasCourse?: boolean }) 
   return (
     <section aria-label="First steps">
       <h2>First steps</h2>
-      <ol className="rows steps">
+      <ol className="steps">
         {!hasCourse && <li><a href="#/courses">Add a course</a></li>}
         <li>Upload your notes on the course page</li>
         <li>Check each page and mark it Ready</li>
