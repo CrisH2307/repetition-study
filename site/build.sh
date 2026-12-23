@@ -6,4 +6,5 @@ cd "$(dirname "$0")"
 mkdir -p dist
 sed -e "s/{{NAME}}/${NAME:-Name pending}/g" -e "s|{{BASE}}|${BASE:-}|g" index.template.html > dist/index.html
 cp style.css dist/
+rm -rf dist/fonts && cp -R ../web/src/fonts dist/ # one copy of the font, shared with the app
 rm -rf dist/img && cp -R img dist/
