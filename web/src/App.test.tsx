@@ -42,6 +42,7 @@ test('Today leads with the minutes and topics, marks a near due date and shows S
   expect((await screen.findByText('Due today')).className).toBe('soon')
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('15 min today, 1 topic')
   expect(screen.getByText('1.2 / 3.5 h')).toBeTruthy()
+  expect(document.querySelectorAll('.topic.next')).toHaveLength(1) // one topic leads the screen
   expect(screen.getByText('Up 1.5 h: 3 gaps on Monday')).toBeTruthy()
 })
 
