@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Math } from './Math'
+import { Face } from './Face'
 import { Claim, Label, Report, SelfRating, dispute, finish, listClaims, saveSelfGrades, sendTurn } from './api'
 
 export const WORDS: Record<Label, string> = {
@@ -14,6 +15,13 @@ const RATING_WORD = Object.fromEntries(RATINGS) as Record<SelfRating, string>
 // Files import a component named Math, so avoid the global Math here
 const fmtTime = (n: number) => `${(n - (n % 60)) / 60}:${String(n % 60).padStart(2, '0')}`
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+
+/** A long date as two parts, weekday then day, where the language writes it with a comma. */
+function Day({ iso }: { iso: string }) {
+  const text = day(iso)
+  const cut = text.indexOf(', ') + 1
+  return cut ? <><span className="wd">{text.slice(0, cut)}</span> <span className="md">{text.slice(cut + 1)}</span></> : <span className="md">{text}</span>
+}
 
 export interface Session { id: string; concept_id: string; name: string }
 type Stage = { s: 'teach' } | { s: 'grade' } | { s: 'report'; r: Report; mine: Record<string, SelfRating> }
@@ -65,22 +73,25 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
       <header className="teachbar">
         <h1>{name}</h1>
         <small role="timer" aria-label="Time spent">{fmtTime(secs)}</small>
-        <button className="text" disabled={!!now || points.length === 0} onClick={onFinish}>Finish</button>
+        <button className="plain" disabled={!!now || points.length === 0} onClick={onFinish}>Finish</button>
       </header>
       <p className="rules">The AI student only asks questions. It never corrects or teaches. Course notes are hidden until you finish.</p>
       <ol className="thread">
         {turns.slice(0, -1).flatMap((t, i) => [
           mine(t, `m${i}`),
-          <li key={`q${i}`} className="question"><span className="who">AI student</span><Math text={t.q} /></li>,
+          <li key={`q${i}`} className="question"><Face /><div className="say"><span className="who">AI student</span><Math text={t.q} /></div></li>,
         ])}
         {last && mine(last, `m${turns.length - 1}`)}
         {/* The newest question stays in this one element, so a screen reader hears only what is new. */}
-        <li key="live" ref={end} className={last ? 'question' : 'question hint'} aria-live="polite">
-          {last && <span className="who">AI student</span>}
-          {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
-            : now && !now.q ? 'Thinking...'
-            : last ? <Math text={last.q} />
-            : 'Start by explaining the topic. Put formulas between dollar signs. Press Finish when you are done, to check your explanation.'}
+        <li key="live" ref={end} className={last ? 'question live' : 'question live hint'} aria-live="polite">
+          <Face />
+          <div className={last && last.q.length > 110 ? 'say long' : 'say'}>
+            {last && <span className="who">AI student</span>}
+            {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
+              : now && !now.q ? 'Thinking...'
+              : last ? <Math text={last.q} />
+              : 'Start by explaining the topic. Put formulas between dollar signs. Press Finish when you are done, to check your explanation.'}
+          </div>
         </li>
       </ol>
       <div className="composer">
@@ -124,7 +135,7 @@ function Grade({ id, concept_id, points, onDone }: Session & { points: string[];
         {rows.map((row, i) => (
           <li key={row.key}>
             <fieldset className="seg">
-              <legend><small>Point {i + 1}</small><span className="prose"><Math text={row.text} /></span></legend>
+              <legend><small>Point {i + 1}</small><span><Math text={row.text} /></span></legend>
               <div className="opts">
                 {RATINGS.map(([v, w]) => (
                   <label key={v}>
@@ -180,13 +191,13 @@ function ReportView({ r: first, id, mine, onAgain }: { r: Report; id: string; mi
       ) : r.schedule && (
         <div className="outcome" role="status">
           <small>Next review:</small>
-          {before && <s><span className="sr">Was </span>{day(before)}</s>}
-          <strong>{before && <span className="sr">Now </span>}{day(r.schedule.due_after)}</strong>
+          {before && <s><span className="sr">Was </span><Day iso={before} /></s>}
+          <strong>{before && <span className="sr">Now </span>}<Day iso={r.schedule.due_after} /></strong>
           <p>{reasonLine(r)}</p>
         </div>
       )}
       {err && <div className="error" role="alert">{err}</div>}
-      <p>Your guess: you marked {right} {right === 1 ? 'point' : 'points'} as right.{!unchecked && <> The check found {found} correct.</>}</p>
+      <p className="guess">Your guess: you marked {right} {right === 1 ? 'point' : 'points'} as right.{!unchecked && <> The check found {found} correct.</>}</p>
       <ul className="rows">
         {r.results.map((c, i) => (
           <li key={i} className="result">
@@ -194,10 +205,12 @@ function ReportView({ r: first, id, mine, onAgain }: { r: Report; id: string; mi
               {unchecked ? <span className="label absent">Not checked</span> : <span className={`label ${c.label}`}>{WORDS[c.label]}</span>}
               {c.claim_id && mine[c.claim_id] && <small>Your guess: {RATING_WORD[mine[c.claim_id]]}</small>}
             </div>
-            {c.student_text ? <p className="prose"><small>You said</small><br /><Math text={c.student_text} /></p> : <p>You did not mention this idea.</p>}
-            {!unchecked && c.correction && <p className="prose"><small>Correction</small><br /><Math text={c.correction} /></p>}
-            {!unchecked && c.citation && <blockquote>&ldquo;{c.citation.quote}&rdquo;<br /><small>{c.citation.locator}</small></blockquote>}
-            {!unchecked && <Dispute id={id} claim={c.claim_id} />}
+            <div className="body">
+              {c.student_text ? <p><small>You said </small><Math text={c.student_text} /></p> : <p>You did not mention this idea.</p>}
+              {!unchecked && c.correction && <p className="corr"><small>Correction </small><Math text={c.correction} /></p>}
+              {!unchecked && c.citation && <blockquote>&ldquo;{c.citation.quote}&rdquo; <small>{c.citation.locator}</small></blockquote>}
+              {!unchecked && <Dispute id={id} claim={c.claim_id} />}
+            </div>
           </li>
         ))}
       </ul>
@@ -217,7 +230,7 @@ function Dispute({ id, claim }: { id: string; claim: string | null }) {
     try { await dispute(id, claim, note.trim()); setState('sent') } catch { setState('failed') }
   }
   return (
-    <div>
+    <div className="dispute">
       <label>What looks wrong? (you can leave this empty)
         <textarea className="short" value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {state === 'failed' && <div className="error" role="alert">We could not send this. Please try again.</div>}
