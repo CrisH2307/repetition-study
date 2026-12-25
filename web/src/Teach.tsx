@@ -66,8 +66,9 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
   const end = useRef<HTMLLIElement>(null)
   useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const kb = useKeyboard()
-  const typing = !!kb
-  useEffect(() => { end.current?.scrollIntoView?.({ block: typing ? 'start' : 'nearest' }) }, [past.length, now?.q, typing])
+  // Under 220 px only happens with the phone held sideways: question and writing box then sit side by side.
+  const fit = !kb ? '' : kb.height < 220 ? ' kb flat' : kb.height < 340 ? ' kb tight' : ' kb'
+  useEffect(() => { end.current?.scrollIntoView?.({ block: fit ? 'start' : 'nearest' }) }, [past.length, now?.q, kb?.height])
   const send = async () => {
     const t = text.trim()
     if (!t || now) return
@@ -86,11 +87,14 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
       setText((cur) => cur || t) // back in the box, unless the student already typed something new
     } else { setPast((p) => [...p, { me: t, q }]); onSent(t) }
   }
+  // Sideways there is no room above the box: a send error goes with the question, which scrolls.
+  const flat = fit.endsWith('flat')
+  const alert = err && <div className="error" role="alert">{err}</div>
   const turns = now ? [...past, now] : past
   const last = turns[turns.length - 1]
   const mine = (t: Turn, key: string) => <li key={key} className="me"><span className="sr">You said: </span><Math text={t.me} /></li>
   return (
-    <div className={!kb ? 'teachview' : kb.height < 340 ? 'teachview kb tight' : 'teachview kb'} style={kb ?? undefined}>
+    <div className={'teachview' + fit} style={kb ?? undefined}>
       <header className="teachbar">
         <h1>{name}</h1>
         <small role="timer" aria-label="Time spent">{fmtTime(secs)}</small>
@@ -108,6 +112,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
           <li key="live" ref={end} className={last ? 'question live' : 'question live hint'} aria-live="polite">
             <Face />
             <div className={last && last.q.length > 110 ? 'say long' : 'say'}>
+              {flat && alert}
               {last && <span className="who">AI student</span>}
               {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
                 : now && !now.q ? 'Thinking...'
@@ -118,7 +123,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
         </ol>
       </div>
       <div className="composer">
-        {err && <div className="error" role="alert">{err}</div>}
+        {!flat && alert}
         <label htmlFor="ed">Your explanation</label>
         <div className="box">
           <div className={text ? 'preview' : 'preview empty'} aria-label="Preview">{text ? <Math text={text} /> : 'Your formulas appear here as you type.'}</div>

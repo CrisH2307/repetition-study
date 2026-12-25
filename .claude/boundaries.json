@@ -588,5 +588,15 @@
       "docs/guide-images/",
       "README.md"
     ]
+  },
+  "F11-SIDEWAYS": {
+    "branch": "NEEDS_CRIS_REVIEW/sideways-keyboard",
+    "allow": [
+      "web/src/Teach.tsx",
+      "web/src/style.css",
+      "web/e2e/",
+      "docs/design/DESIGN.md",
+      "rpi/F11-SIDEWAYS/"
+    ]
   }
 }
