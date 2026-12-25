@@ -67,7 +67,7 @@ def bash(repo, cmd):
 def each(name, want, repo, cmds=None):
     """The guard only reads the repo, so the commands of one group are checked at the same time."""
     cmds = cmds or ["git push", "gh pr create"]
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(8) as pool:
         for cmd, got in zip(cmds, pool.map(lambda c: bash(repo, c), cmds)):
             check(f"{name}: {cmd}", want, got)
 
@@ -137,6 +137,7 @@ check("commit: staged outside file", 2, bash(r, "git commit -m x"))
 check("commit: outside file named in the error", 2, bash(r, "git commit -m x"))
 if OUT not in bash(r, "git commit -m x")[1]:
     fails.append("commit error must name the file")
+write(r, IN, text="two\n")
 check("commit: only the named inside path goes in", 0, bash(r, f"git commit -m x {IN}"))
 check("commit: rtk and env prefix", 2, bash(r, "FOO=1 rtk git commit -m x"))
 check("commit: message that names a shell", 2, bash(r, "git commit -m bash"))
@@ -158,8 +159,7 @@ r = make_repo("feature/unit")
 each("commit, written in the same command", 2, r, [f"sed -i '' s/a/b/ {OUT} && git add {OUT} && git commit -m x",
             "cat > web/new.ts <<'EOF'\nit's new\nEOF\ngit add web/new.ts && git commit -m x",
             f"git rm {OUT} && git commit -m x", "git rm -r web && git commit -m x",
-            f"git mv {IN} web/moved.go && git commit -m x", f"git mv {OUT} internal/x/ && git commit -m x",
-            "git add $FILES && git commit -m x"])
+            f"git mv {IN} web/moved.go && git commit -m x", f"git mv {OUT} internal/x/ && git commit -m x"])
 check("mv inside the list", 0, bash(r, f"git mv {IN} internal/x/new.go && git commit -m x"))
 check("rm inside the list", 0, bash(r, f"git rm {IN} && git commit -m x"))
 
@@ -214,9 +214,9 @@ each("qa in another worktree", 2, r, [f"git -C {wt}qa {c}" for c in ("commit -m 
 other = tempfile.mkdtemp()
 g(other, "init", "-q", "-b", "main")
 check("another project is not ours", 0, bash(r, f"cd {other} && git add -A && git commit -m x"))
-each("cannot be checked, so blocked", 2, r, ["cd \"$SOMEWHERE_UNSET\" && git commit -m x", "cd /no/such/folder && git commit -m x",
-            f"git --git-dir={wt}/.git commit -m x", f"GIT_DIR={wt}/.git git commit -m x", "git switch feature/unit && git commit -m x",
-            "git commit -m 'never closed"])
+each("cannot be checked, so blocked", 2, r, ["cd \"$SOMEWHERE_UNSET\" && git push", "cd /no/such/folder && git push",
+            f"git --git-dir={wt}/.git push", f"GIT_DIR={wt}/.git git push", f"bash -c 'cd {wt} && git push'",
+            "git switch feature/unit && git commit -m x"])
 
 # Pushes and pull requests look at everything the branch changed since origin/qa
 PUSHES = ["git push", "git push -u origin HEAD", "git push origin feature/unit", "git push origin HEAD:refs/heads/backup",
@@ -246,7 +246,7 @@ each("push, renamed from outside", 2, r)
 r = make_repo("feature/unit")
 each("push of commits that do not exist yet", 2, r, ["git add -A && git commit -m x && git push", "git merge origin/qa && git push", "git switch feature/unit && gh pr create"])
 check("push after harmless commands", 0, bash(r, "git fetch origin && git status && git push"))
-each("push of a name that cannot be read", 2, r, ["git push origin nope", "git push origin $(git branch --show-current)",
+each("push of a name that cannot be read", 2, r, ["git push origin nope", "git push origin $(cat name)",
      'git push origin "$BRANCH"'])
 g(r, "update-ref", "-d", "refs/remotes/origin/qa")
 each("no origin/qa to compare with", 2, r)
@@ -318,6 +318,65 @@ g(r, "merge", "-q", "--no-commit", "--no-ff", "origin/qa")
 check("stacked: automatic merge of one file, commit", 0, bash(r, "git commit --no-edit"))
 save(r)
 each("stacked: automatic merge of one file", 0, r)
+
+# Findings of the first review of this check
+r = dirty(OUT)
+each("comments with apostrophes hide nothing", 2, r, [
+    "# Don't add junk\ngit add -A\ngit commit -m x\n# That's all",
+    "git add -A # don't forget\ngit commit -m x # we're done",
+    "# it's fine\ngit commit -am \"it's\"\n# isn't it"])
+each("harmless commands", 0, r, [
+    "# look at the last git commit message\nls", "echo 'then git push' && ls", "git checkout -- README.md && git commit -m x",
+    "cd web && ls && cd - && git commit -m x", "pushd web; popd; git commit -m x", "git add -u internal && git commit -m x",
+    'cd "$(git rev-parse --show-toplevel)" && git commit -m x', "for f in rpi/*; do git add \"$f\"; done; git commit -m x",
+    "cat > rpi/notes.md <<'EOF'\ngit commit -m x\ngit push\nEOF"])
+new_dir = tempfile.mkdtemp()
+each("a new repository somewhere else", 0, r, [
+    f"cd {new_dir} && git init && git add -A && git commit -m x", f"cd {new_dir}/a && git init -q; git commit -m x",
+    "cd $(mktemp -d) && git init && git add web/a && git commit -m x", 'D=$(mktemp -d); cd "$D" && git init && git commit -m x'])
+check("push of the current branch by name", 0, bash(make_repo("feature/unit"), 'git push -u origin "$(git branch --show-current)"'))
+# The commit check is an early warning. What it cannot see is caught when it is pushed ("push outside" above).
+each("left to the push check", 0, make_repo("feature/unit"), [
+    f"sed -i '' s/a/b/ {OUT} && git add -A && git commit -m x", "git add $FILES && git commit -m x",
+    "cd \"$SOMEWHERE_UNSET\" && git commit -m x", "cd /no/such/folder && git commit -m x"])
+r = dirty("web/new.ts")
+check("add -u leaves an untracked file alone", 0, bash(r, "git add -u && git commit -m x"))
+r = dirty(OUT)
+save(r)
+each("push seen next to comments and quotes", 2, r, [
+    "# Don't wait\ngit push\n# It's up", "git push # it's up", "echo \"see #3\" && git push", "bash -c 'git push'", "x=$(git push 2>&1)",
+    "echo `git push`", "echo \"$(git push)\"", "sudo -u git git push", 'gh pr create --label "git fix"', "bash <<EOF\ngit push\nEOF", "timeout 60 git push", "git -c a.b='c d' push", "git log -1 --format='%s (it)' ; git push", "ls | xargs git push",
+    "git \\\n  push", "echo hi <<< EOF\ngit push", "cd /no/such/folder; git push", 'cd "$NOWHERE_UNSET"; git push'])
+
+# Two pushed branches, one on top of the other, each judged on its own files
+r = dirty(OUT)
+save(r)
+g(r, "update-ref", "refs/remotes/origin/feature/unit", "HEAD")
+g(r, "switch", "-q", "-c", "feature/unknown")
+each("new branch with the same commits (a rename)", 2, r)
+write(r, "rpi/a.md")
+save(r)
+g(r, "update-ref", "refs/remotes/origin/feature/unknown", "HEAD")
+each("branch above passes for the files of the one below", 0, r)
+g(r, "switch", "-q", "feature/unit")
+each("branch below is still judged when the one above is on origin", 2, r)
+write(r, "internal/x/more.go")
+save(r)
+each("branch below, after both moved on", 2, r)
+g(r, "update-ref", "refs/remotes/origin/feature/unit", "HEAD")
+g(r, "switch", "-q", "feature/unknown")
+each("branch above is stopped when the one below moved on", 2, r)
+g(r, "merge", "-q", "-m", "x", "origin/feature/unit")
+each("until it merges the one below", 0, r)
+
+# An entry without a branch name must not lock the edit that repairs it
+r = make_repo("feature/unit", bounds={"OLD": {"allow": ["web/"]}, **BOUNDS})
+check("entry without a branch", 0, edit(r, IN))
+check("entry without a branch gives nothing", 2, edit(r, OUT))
+r = dirty(OUT, stage=True)
+g(r, "switch", "-q", "--detach")
+if "no branch" not in bash(r, "git commit -m x")[1]:
+    fails.append("detached HEAD must be named in the error")
 
 # Errors block, they never let a command through
 p = subprocess.run([sys.executable, GUARD], capture_output=True, text=True, input="not json")
