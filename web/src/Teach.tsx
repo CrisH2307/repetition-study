@@ -66,8 +66,9 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
   const end = useRef<HTMLLIElement>(null)
   useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t) }, [])
   const kb = useKeyboard()
-  const typing = !!kb
-  useEffect(() => { end.current?.scrollIntoView?.({ block: typing ? 'start' : 'nearest' }) }, [past.length, now?.q, typing])
+  // Under 220 px only happens with the phone held sideways: question and writing box then sit side by side.
+  const fit = !kb ? '' : kb.height < 220 ? ' kb flat' : kb.height < 340 ? ' kb tight' : ' kb'
+  useEffect(() => { end.current?.scrollIntoView?.({ block: fit ? 'start' : 'nearest' }) }, [past.length, now?.q, kb?.height])
   const send = async () => {
     const t = text.trim()
     if (!t || now) return
@@ -90,7 +91,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
   const last = turns[turns.length - 1]
   const mine = (t: Turn, key: string) => <li key={key} className="me"><span className="sr">You said: </span><Math text={t.me} /></li>
   return (
-    <div className={!kb ? 'teachview' : kb.height < 340 ? 'teachview kb tight' : 'teachview kb'} style={kb ?? undefined}>
+    <div className={'teachview' + fit} style={kb ?? undefined}>
       <header className="teachbar">
         <h1>{name}</h1>
         <small role="timer" aria-label="Time spent">{fmtTime(secs)}</small>

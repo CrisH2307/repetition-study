@@ -199,6 +199,21 @@ main.flow:has(.teachbar) { padding-top:0; }
 .tight .composer { padding-block:6px; }
 .tight .composer textarea { min-height:48px; height:48px; }
 .tight .composer .foot small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+/* Sideways: 45 to 135 px is left, so the question and the writing box sit side by side. Finish comes back when the keyboard closes. */
+.flat { container-type:size; flex-direction:row; gap:10px; padding-left:max(var(--pad), env(safe-area-inset-left)); padding-right:max(var(--pad), env(safe-area-inset-right)); }
+.flat .teachbar, .flat .face, .flat .say::after, .flat .rules { display:none; }
+.flat .talk, .flat .composer { flex:1; min-width:0; }
+.flat .thread { padding:0; } .flat .thread li { scroll-margin:0; }
+.flat .thread .hint { grid-template-columns:minmax(0, 1fr); }
+.flat .live { margin:0; } .flat .live .say { padding:2px 12px; font-size:17px; line-height:1.25; border-radius:12px; }
+.flat .live .who { display:inline; margin-right:8px; }
+.flat .composer { margin:0; padding:1px 6px; overflow-y:auto; border-radius:12px; align-self:center; max-height:100%; }
+.flat .composer textarea { min-height:44px; height:44px; padding:0 10px; line-height:20px; } /* two whole lines of typed text */
+.flat .composer textarea:focus-visible { outline-width:2px; outline-offset:-2px; }
+.flat .composer button { min-height:44px; padding:0 18px; }
+.flat .composer .preview { max-height:36px; }
+.flat .composer .foot small { display:none; }
+@container (max-height:100px) { .flat .composer .preview { display:none; } }
 
 /* Self-grade: one idea per shape, three choices, the action pinned at the bottom */
 .flow:has(.dock) .rows { margin-bottom:24px; }
