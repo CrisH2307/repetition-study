@@ -10,7 +10,7 @@ Explain a topic to an AI student. See the exact line from your own notes for any
   <tr>
     <td width="33%" valign="top"><img src="docs/guide-images/step-explain.png" alt="The student's explanation and a question from the AI student"></td>
     <td width="33%" valign="top"><img src="docs/guide-images/step-check.png" alt="A result marked Not right, with a correction and a quote from the notes"></td>
-    <td width="33%" valign="top"><img src="docs/guide-images/step-back.png" alt="Next review moved from Saturday to Sunday"></td>
+    <td width="33%" valign="top"><img src="docs/guide-images/step-back.png" alt="Next review moved from Friday to Saturday"></td>
   </tr>
   <tr>
     <td valign="top"><b>1. Explain</b><br>Your notes are hidden. The AI student only asks questions.</td>

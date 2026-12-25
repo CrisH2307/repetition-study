@@ -72,7 +72,7 @@ The AI student asks a question. It never gives the answer. Reply as many times a
 
 The new review date is at the top. Each gap shows the exact sentence from your notes.
 
-<img src="guide-images/results.png" width="300" alt="Results: next review moved to Sunday, one point Correct, one Not right with a quote from the notes, one Not mentioned">
+<img src="guide-images/results.png" width="300" alt="Results: next review moved to Saturday, one point Correct, one Not right with a quote from the notes, one Not mentioned">
 
 If a result looks wrong, press **I think this check is wrong**. A person reads it.
 

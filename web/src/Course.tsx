@@ -90,7 +90,7 @@ export function Course({ id, start }: { id: string; start: Start }) {
             {v.mistakes.map((m, i) => (
               <li key={i} className="mistake">
                 <div className="row"><strong>{names[m.concept_id] ?? ''}</strong><span className={`label ${m.label}`}>{WORDS[m.label]}</span></div>
-                <div className="prose"><small>You said: </small>{m.student_text ? <Math text={m.student_text} /> : <small>Not mentioned</small>}</div>
+                <div><small>You said: </small>{m.student_text ? <Math text={m.student_text} /> : <small>Not mentioned</small>}</div>
                 <blockquote>&ldquo;{m.quote}&rdquo;</blockquote>
                 {m.page_id && <a href={`#/page/${m.page_id}`}>Page {m.page}</a>}
               </li>
@@ -295,7 +295,7 @@ export function PageCheck({ uploadId, pageId }: { uploadId?: string; pageId?: st
             <label htmlFor="pt">Text we read from the page</label>
             <textarea id="pt" value={text} readOnly={p.status === 'ready'} onChange={(e) => setText(e.target.value)} />
             {p.status === 'ready' && <div className="note">To change a Ready page, mark it as needing checks first.</div>}
-            <div className="card preview prose" aria-label="Preview"><Math text={text} /></div>
+            <div className="card preview" aria-label="Preview"><Math text={text} /></div>
             {err && <div className="error" role="alert">{err}</div>}
             <div className="row">
               {p.status === 'ready'

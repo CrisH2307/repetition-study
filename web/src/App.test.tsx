@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App, dueText, mondayOf } from './App'
-import { reasonLine } from './Teach'
+import { dayParts, reasonLine } from './Teach'
 import { getToday, type Report } from './api'
 
 const meOk = { id: 'u', name: 'D', time_zone: 'UTC', consent_version: 'draft-1' }
@@ -42,6 +42,7 @@ test('Today leads with the minutes and topics, marks a near due date and shows S
   expect((await screen.findByText('Due today')).className).toBe('soon')
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('15 min today, 1 topic')
   expect(screen.getByText('1.2 / 3.5 h')).toBeTruthy()
+  expect(document.querySelectorAll('.topic.next')).toHaveLength(1) // one topic leads the screen
   expect(screen.getByText('Up 1.5 h: 3 gaps on Monday')).toBeTruthy()
 })
 
@@ -104,4 +105,12 @@ test('consent comes first and is recorded with its version', async () => {
   await screen.findByText('Due today')
   const sent = fetchMock.mock.calls.find(([url]) => url.endsWith('/consent')) as unknown as [string, RequestInit]
   expect(JSON.parse(sent[1].body as string)).toEqual({ text_version: 'draft-1' })
+})
+
+test('date box: weekday without a comma, and a whole date where the weekday does not come first', () => {
+  const d = '2026-11-29T12:00:00'
+  expect(dayParts(d, 'en-US')).toEqual(['Sunday', 'November 29'])
+  expect(dayParts(d, 'fr')).toEqual(['dimanche', '29 novembre'])
+  expect(dayParts(d, 'de')).toEqual(['Sonntag', '29. November'])
+  expect(dayParts(d, 'ja')).toEqual(['', '11月29日日曜日'])
 })
