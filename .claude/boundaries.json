@@ -531,6 +531,12 @@
       "rpi/H1-GUARD-HOOK/"
     ]
   },
+  "FILE-LIST": {
+    "branch": "NEEDS_CRIS_REVIEW/file-list*",
+    "allow": [
+      ".claude/boundaries.json"
+    ]
+  },
   "H2-MAKE-CHECK": {
     "branch": "NEEDS_CRIS_REVIEW/make-check*",
     "allow": [
