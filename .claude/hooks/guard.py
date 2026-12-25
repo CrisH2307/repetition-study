@@ -123,17 +123,18 @@ def checkout_at(folder):
     if len(found) != 2:
         return None
     common, top = found
-    ours = common == git(cwd, *where) or bool(git(top, "ls-tree", "HEAD", BOUNDARIES))
+    ours = common == git(cwd, *where) or any(git(top, "ls-tree", ref, BOUNDARIES) for ref in ("HEAD", QA))
     return top, git(top, "branch", "--show-current"), ours
 
-def judge(files, top, ref, branch, what, fix):
-    """Blocks if one of the files is not on the branch's list. The list is the committed one, so that
-    an unsaved edit of boundaries.json, which the shell can also make, opens nothing."""
-    units = json.loads(git(top, "show", f"{ref}:{BOUNDARIES}") or "{}")
+def judge(files, top, branch, what, fix):
+    """Blocks if one of the files is not on the branch's list. The list is the one in origin/qa, never the
+    branch's own copy, so a branch cannot widen itself: an entry counts once Cris has merged it."""
+    units = json.loads(must(top, "show", f"{QA}:{BOUNDARIES}"))
     bad = {f: why for f in sorted(files) if (why := outside(f, branch, units))}
     if bad:
         block(f"this {what} has files that branch '{branch or '(no branch)'}' may not change: "
-              f"{', '.join(list(bad)[:10])}. {fix} {next(iter(bad.values()))}")
+              f"{', '.join(list(bad)[:10])}. {fix} "
+              f"Only the list in origin/qa counts (git fetch gets the latest). {next(iter(bad.values()))}")
 
 def check_commit(folder, rest, earlier):
     """An early warning. It looks at the files git sees as changed now, before the command runs. What it cannot
@@ -178,7 +179,7 @@ def check_commit(folder, rest, earlier):
             if sub == "commit" and hits:
                 staged = set()  # `git commit <path>` leaves the other staged files out
     files |= staged
-    judge(files, top, "HEAD", branch, "commit", "Take them out with git restore --staged, in a command of its own.")
+    judge(files, top, branch, "commit", "Take them out with git restore --staged, in a command of its own.")
 
 def moved(earlier, subs):
     """Whether an earlier part of the command moves the branch. `git checkout -- file` does not."""
@@ -218,7 +219,7 @@ def check_published(folder, name, earlier):
                  if sha != tip and r != f"refs/remotes/origin/{branch}"]
         files &= names(top, "log", "--remerge-diff", "--no-relative", "--no-renames", "--name-only", "-z", "--format=",
                        tip, "--not", QA, *below)
-    judge(files, top, tip, branch, "branch", "Undo them with git revert. If they belong to a branch below this one, "
+    judge(files, top, branch, "branch", "Undo them with git revert. If they belong to a branch below this one, "
           "push that branch first, or merge its latest version from origin into this one.")
 
 def check_push(folder, rest, earlier):

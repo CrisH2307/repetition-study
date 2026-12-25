@@ -9,6 +9,7 @@ BOUNDS = {
     "UNIT": {"branch": "feature/unit", "allow": ["internal/x/", "rpi/UNIT/"], "deny": ["internal/x/secret/"]},
     "PFX": {"branch": "NEEDS_CRIS_REVIEW/topic*", "allow": ["docs/"]},
     "ALL": {"branch": "feature/all", "allow": ["*"]},
+    "LIST": {"branch": "NEEDS_CRIS_REVIEW/file-list*", "allow": [".claude/boundaries.json"]},
 }
 
 
@@ -368,6 +369,44 @@ g(r, "switch", "-q", "feature/unknown")
 each("branch above is stopped when the one below moved on", 2, r)
 g(r, "merge", "-q", "-m", "x", "origin/feature/unit")
 each("until it merges the one below", 0, r)
+
+# Only the list in origin/qa counts: a branch cannot widen itself, not even with a commit
+LIST = ".claude/boundaries.json"
+
+
+def widen(repo, branch):
+    """The branch commits an entry that allows it everything."""
+    write(repo, LIST, text=json.dumps({"ME": {"branch": branch, "allow": ["*"]}, **BOUNDS}))
+    save(repo)
+
+
+for b in ("feature/unit", "feature/unknown", "NEEDS_CRIS_REVIEW/file-list-new"):
+    r = make_repo(b)
+    widen(r, b)
+    each(f"{b}: only its own list changed", 0 if "file-list" in b else 2, r)
+    write(r, OUT, text="two\n")
+    each(f"{b}: commit after widening itself", 2, r, ["git commit -am x", f"git add {OUT} && git commit -m x"])
+    fresh = make_repo(b)
+    write(fresh, LIST, text="{}")
+    check(f"{b}: commit the list", 0 if "file-list" in b else 2, bash(fresh, f"git commit -m x {LIST}"))
+    save(r)
+    each(f"{b}: push after widening itself", 2, r)
+r = make_repo("feature/late")
+write(r, OUT, text="two\n")
+save(r)
+each("before its entry is in qa", 2, r)
+move_qa(r, LIST, json.dumps({"LATE": {"branch": "feature/late", "allow": ["web/"]}, **BOUNDS}))
+each("entry merged into qa, branch not updated", 0, r)
+write(r, OUT, text="three\n")
+check("commit, entry merged into qa", 0, bash(r, "git commit -am x"))
+g(r, "update-ref", "refs/remotes/origin/qa", g(r, "commit-tree", "-m", "x", g(r, "hash-object", "-w", "-t", "tree", "/dev/null")))
+each("no list in origin/qa", 2, r, ["git push", "gh pr create", "git commit -am x"])
+g(r, "update-ref", "-d", "refs/remotes/origin/qa")
+each("no origin/qa", 2, r, ["git push", "gh pr create", "git commit -am x"])
+r = make_repo("feature/unit")
+g(r, "rm", "-q", LIST)
+g(r, "commit", "-q", "-m", "x")
+each("another clone that deleted the list", 2, feat, [f"git -C {r} push"])
 
 # An entry without a branch name must not lock the edit that repairs it
 r = make_repo("feature/unit", bounds={"OLD": {"allow": ["web/"]}, **BOUNDS})
