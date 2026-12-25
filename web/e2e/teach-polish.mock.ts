@@ -83,6 +83,20 @@ test('phone: with the keyboard open, the newest question and the writing box are
     expect(q.y + 1).toBeGreaterThanOrEqual(bar.y + bar.height)
     expect(q.y + q.height).toBeLessThanOrEqual(c.y + 1)
   }
+  // Sideways: with Safari's address bar showing and hidden. Question, box and Send share one row.
+  await page.setViewportSize({ width: 852, height: 393 })
+  for (const open of [130, 47]) {
+    await page.evaluate((h) => {
+      Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: h })
+      window.visualViewport!.dispatchEvent(new Event('resize'))
+    }, open)
+    await expect(page.locator('.teachview.kb.flat')).toBeVisible()
+    // A long question may be taller than the space: it starts at the top and scrolls.
+    await expect.poll(async () => { const b = (await page.locator('.live .say').boundingBox())!; return b.y > -1 && (b.y < 8 || b.y + b.height <= open + 1) }).toBe(true)
+    for (const el of [box, page.getByRole('button', { name: 'Send', exact: true })]) {
+      await expect.poll(async () => { const b = (await el.boundingBox())!; return b.y >= 0 && b.y + b.height <= open + 1 }).toBe(true) // + 1: sub-pixel layout
+    }
+  }
   await page.evaluate(() => { delete (window.visualViewport as { height?: number }).height; window.visualViewport!.dispatchEvent(new Event('resize')) })
   await expect(page.locator('.teachview.kb')).toHaveCount(0)
 })
