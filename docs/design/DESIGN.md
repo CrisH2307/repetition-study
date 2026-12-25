@@ -67,6 +67,7 @@ There is no dark set yet.
 - **Today**: the headline is the minutes and the number of topics. The first topic is a large card with the only filled Start. From 860 px study time, first steps and the weekly question move to a second column.
 - **Teach**: full screen, no tabs. The newest question is large, with the face under it (phone) or beside it (computer). Earlier questions are small. Before the first question the app's hint has no speech bubble, because the AI student did not say it.
 - **Self-grade**: one idea per shape with Right, Not sure, Wrong. "Show my results" is pinned at the bottom.
+- **Teach with the phone keyboard open**: the screen shrinks to the space above the keyboard. The question scrolls on its own, and the text being typed and Send stay in view. Under 340 px of space the help line is hidden.
 - **Report**: the plum box with the new date first, then the guess line, then one shape per result. From 860 px the quote stands beside the correction.
 - **Course**: Topics, Notes, Mistakes, with a sticky switch of in-page links. New topic, CSV import, Share key ideas and Add notes each fold into a `details.fold`.
 - **Page check**: the current page button and Mark Ready are filled plum.

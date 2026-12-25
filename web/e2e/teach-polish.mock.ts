@@ -33,3 +33,56 @@ test('a topic with no key ideas says so instead of starting (FUN-5); Teach box h
   await page.getByRole('button', { name: 'Start Empty topic' }).click()
   await expect(page.getByLabel('Your explanation')).toBeFocused()
 })
+
+test('an 80 letter course name does not scroll the page sideways (#264)', async ({ page }) => {
+  const long = 'Donaudampfschiff'.repeat(5)
+  await page.route((u) => u.pathname.startsWith('/v1/'), async (r) => {
+    const res = await r.fetch()
+    if (!(res.headers()['content-type'] ?? '').includes('json')) return r.fulfill({ response: res })
+    await r.fulfill({ response: res, body: (await res.text()).replaceAll('Fixture course', long) })
+  })
+  await page.goto('/invite#demo')
+  await page.getByRole('link', { name: 'Courses' }).click()
+  await page.getByRole('link', { name: long }).click()
+  await expect(page.getByRole('heading', { level: 1, name: long })).toBeVisible()
+  const course = new URL(page.url()).hash
+  for (const width of [320, 375, 1100]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const at of ['#/', '#/week', '#/courses', course]) {
+      await page.goto('/' + at)
+      await expect(page.getByText(long).first()).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${at} at ${width}`).toBeLessThanOrEqual(width)
+    }
+  }
+})
+
+// The test browser has no phone keyboard, so this fakes the size a phone reports when one opens. Real Safari was checked by hand.
+test('phone: with the keyboard open, the newest question and the writing box are both in view (#264)', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 660 })
+  await page.goto('/invite#demo')
+  await page.getByRole('button', { name: 'Start Exponential races' }).click()
+  const box = page.getByLabel('Your explanation')
+  for (const t of ['The minimum has rate $a-b$.', 'It is the first one to finish.']) {
+    await box.fill(t)
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Finish', exact: true })).toBeEnabled()
+  }
+  await box.fill('So the mean wait is $\\frac{1}{a+b}$.')
+  // About what is left on an iPhone 15, then on an iPhone SE.
+  for (const [width, open] of [[393, 390], [375, 290]]) {
+    await page.setViewportSize({ width, height: 660 })
+    await page.evaluate((h) => {
+      Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: h })
+      window.visualViewport!.dispatchEvent(new Event('resize'))
+    }, open)
+    await expect(page.locator('.teachview.kb')).toBeVisible()
+    for (const el of [page.locator('.live .say'), box, page.getByRole('button', { name: 'Send', exact: true })]) {
+      await expect.poll(async () => { const b = (await el.boundingBox())!; return b.y >= 0 && b.y + b.height <= open }).toBe(true)
+    }
+    const q = (await page.locator('.live .say').boundingBox())!, c = (await page.locator('.composer').boundingBox())!, bar = (await page.locator('.teachbar').boundingBox())!
+    expect(q.y + 1).toBeGreaterThanOrEqual(bar.y + bar.height)
+    expect(q.y + q.height).toBeLessThanOrEqual(c.y + 1)
+  }
+  await page.evaluate(() => { delete (window.visualViewport as { height?: number }).height; window.visualViewport!.dispatchEvent(new Event('resize')) })
+  await expect(page.locator('.teachview.kb')).toHaveCount(0)
+})

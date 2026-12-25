@@ -16,11 +16,30 @@ const RATING_WORD = Object.fromEntries(RATINGS) as Record<SelfRating, string>
 const fmtTime = (n: number) => `${(n - (n % 60)) / 60}:${String(n % 60).padStart(2, '0')}`
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
-/** A long date as two parts, weekday then day, where the language writes it with a comma. */
-function Day({ iso }: { iso: string }) {
-  const text = day(iso)
-  const cut = text.indexOf(', ') + 1
-  return cut ? <><span className="wd">{text.slice(0, cut)}</span> <span className="md">{text.slice(cut + 1)}</span></> : <span className="md">{text}</span>
+/** Weekday and date for the date box, where the language puts the weekday first ("Sunday, November 29"). Else the whole date in one part. */
+export function dayParts(iso: string, locale?: string): [string, string] {
+  const [first, sep, ...rest] = new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'long', day: 'numeric' }).formatToParts(new Date(iso))
+  const all = [first, sep, ...rest].map((p) => p.value).join('')
+  return first.type === 'weekday' && /^,?\s*$/.test(sep.value) ? [first.value, all.slice((first.value + sep.value).length)] : ['', all]
+}
+
+function DateBox({ iso }: { iso: string }) {
+  const [weekday, date] = dayParts(iso)
+  return <>{weekday && <span className="wd">{weekday}</span>} <span className="md">{date}</span></>
+}
+
+/** The screen space left while a phone keyboard is open, or null. Phones cover the page with the keyboard instead of resizing it. */
+function useKeyboard() {
+  const [box, setBox] = useState<{ height: number; top: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const read = () => setBox(vv.scale < 1.05 && document.documentElement.clientHeight - vv.height > 150 ? { height: vv.height, top: vv.offsetTop } : null)
+    read()
+    vv.addEventListener('resize', read); vv.addEventListener('scroll', read)
+    return () => { vv.removeEventListener('resize', read); vv.removeEventListener('scroll', read) }
+  }, [])
+  return box
 }
 
 export interface Session { id: string; concept_id: string; name: string }
@@ -46,7 +65,9 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
   const [waking, setWaking] = useState(false)
   const end = useRef<HTMLLIElement>(null)
   useEffect(() => { const t = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(t) }, [])
-  useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }) }, [past.length, now?.q])
+  const kb = useKeyboard()
+  const typing = !!kb
+  useEffect(() => { end.current?.scrollIntoView?.({ block: typing ? 'start' : 'nearest' }) }, [past.length, now?.q, typing])
   const send = async () => {
     const t = text.trim()
     if (!t || now) return
@@ -69,31 +90,33 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
   const last = turns[turns.length - 1]
   const mine = (t: Turn, key: string) => <li key={key} className="me"><span className="sr">You said: </span><Math text={t.me} /></li>
   return (
-    <>
+    <div className={!kb ? 'teachview' : kb.height < 340 ? 'teachview kb tight' : 'teachview kb'} style={kb ?? undefined}>
       <header className="teachbar">
         <h1>{name}</h1>
         <small role="timer" aria-label="Time spent">{fmtTime(secs)}</small>
         <button className="plain" disabled={!!now || points.length === 0} onClick={onFinish}>Finish</button>
       </header>
-      <p className="rules">The AI student only asks questions. It never corrects or teaches. Course notes are hidden until you finish.</p>
-      <ol className="thread">
-        {turns.slice(0, -1).flatMap((t, i) => [
-          mine(t, `m${i}`),
-          <li key={`q${i}`} className="question"><Face /><div className="say"><span className="who">AI student</span><Math text={t.q} /></div></li>,
-        ])}
-        {last && mine(last, `m${turns.length - 1}`)}
-        {/* The newest question stays in this one element, so a screen reader hears only what is new. */}
-        <li key="live" ref={end} className={last ? 'question live' : 'question live hint'} aria-live="polite">
-          <Face />
-          <div className={last && last.q.length > 110 ? 'say long' : 'say'}>
-            {last && <span className="who">AI student</span>}
-            {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
-              : now && !now.q ? 'Thinking...'
-              : last ? <Math text={last.q} />
-              : 'Start by explaining the topic. Put formulas between dollar signs. Press Finish when you are done, to check your explanation.'}
-          </div>
-        </li>
-      </ol>
+      <div className="talk">
+        <p className="rules">The AI student only asks questions. It never corrects or teaches. Course notes are hidden until you finish.</p>
+        <ol className="thread">
+          {turns.slice(0, -1).flatMap((t, i) => [
+            mine(t, `m${i}`),
+            <li key={`q${i}`} className="question"><Face /><div className="say"><span className="who">AI student</span><Math text={t.q} /></div></li>,
+          ])}
+          {last && mine(last, `m${turns.length - 1}`)}
+          {/* The newest question stays in this one element, so a screen reader hears only what is new. */}
+          <li key="live" ref={end} className={last ? 'question live' : 'question live hint'} aria-live="polite">
+            <Face />
+            <div className={last && last.q.length > 110 ? 'say long' : 'say'}>
+              {last && <span className="who">AI student</span>}
+              {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
+                : now && !now.q ? 'Thinking...'
+                : last ? <Math text={last.q} />
+                : 'Start by explaining the topic. Put formulas between dollar signs. Press Finish when you are done, to check your explanation.'}
+            </div>
+          </li>
+        </ol>
+      </div>
       <div className="composer">
         {err && <div className="error" role="alert">{err}</div>}
         <label htmlFor="ed">Your explanation</label>
@@ -106,7 +129,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
           </div>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 
@@ -191,8 +214,8 @@ function ReportView({ r: first, id, mine, onAgain }: { r: Report; id: string; mi
       ) : r.schedule && (
         <div className="outcome" role="status">
           <small>Next review:</small>
-          {before && <s><span className="sr">Was </span><Day iso={before} /></s>}
-          <strong>{before && <span className="sr">Now </span>}<Day iso={r.schedule.due_after} /></strong>
+          {before && <s><span className="sr">Was </span>{day(before)}</s>}
+          <strong>{before && <span className="sr">Now </span>}<DateBox iso={r.schedule.due_after} /></strong>
           <p>{reasonLine(r)}</p>
         </div>
       )}
