@@ -87,6 +87,9 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
       setText((cur) => cur || t) // back in the box, unless the student already typed something new
     } else { setPast((p) => [...p, { me: t, q }]); onSent(t) }
   }
+  // Sideways there is no room above the box: a send error goes with the question, which scrolls.
+  const flat = fit.endsWith('flat')
+  const alert = err && <div className="error" role="alert">{err}</div>
   const turns = now ? [...past, now] : past
   const last = turns[turns.length - 1]
   const mine = (t: Turn, key: string) => <li key={key} className="me"><span className="sr">You said: </span><Math text={t.me} /></li>
@@ -109,6 +112,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
           <li key="live" ref={end} className={last ? 'question live' : 'question live hint'} aria-live="polite">
             <Face />
             <div className={last && last.q.length > 110 ? 'say long' : 'say'}>
+              {flat && alert}
               {last && <span className="who">AI student</span>}
               {waking && !last?.q ? 'Waking up the server. This can take a minute. Your words are kept.'
                 : now && !now.q ? 'Thinking...'
@@ -119,7 +123,7 @@ function Teach({ id, name, points, onSent, onFinish }: Session & { points: strin
         </ol>
       </div>
       <div className="composer">
-        {err && <div className="error" role="alert">{err}</div>}
+        {!flat && alert}
         <label htmlFor="ed">Your explanation</label>
         <div className="box">
           <div className={text ? 'preview' : 'preview empty'} aria-label="Preview">{text ? <Math text={text} /> : 'Your formulas appear here as you type.'}</div>

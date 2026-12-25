@@ -207,6 +207,7 @@ main.flow:has(.teachbar) { padding-top:0; }
 .flat .thread .hint { grid-template-columns:minmax(0, 1fr); }
 .flat .live { margin:0; } .flat .live .say { padding:2px 12px; font-size:17px; line-height:1.25; border-radius:12px; }
 .flat .live .who { display:inline; margin-right:8px; }
+.flat .say .error { margin:2px 0 4px; padding:2px 8px; font-size:15px; }
 .flat .composer { margin:0; padding:1px 6px; overflow-y:auto; border-radius:12px; align-self:center; max-height:100%; }
 .flat .composer textarea { min-height:44px; height:44px; padding:0 10px; line-height:20px; } /* two whole lines of typed text */
 .flat .composer textarea:focus-visible { outline-width:2px; outline-offset:-2px; }
