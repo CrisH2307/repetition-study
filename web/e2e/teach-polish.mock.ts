@@ -97,6 +97,15 @@ test('phone: with the keyboard open, the newest question and the writing box are
       await expect.poll(async () => { const b = (await el.boundingBox())!; return b.y >= 0 && b.y + b.height <= open + 1 }).toBe(true) // + 1: sub-pixel layout
     }
   }
+  // Still sideways, 47 px: after a failed send, the message goes by the question, not above the box.
+  await page.route('**/turns', (r) => r.fulfill({ status: 500 }))
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.locator('.talk').getByRole('alert')).toBeVisible()
+  await box.focus()
+  for (const el of [box, page.getByRole('button', { name: 'Send', exact: true })]) {
+    await expect.poll(async () => { const b = (await el.boundingBox())!; return b.y >= 0 && b.y + b.height <= 47 + 1 }).toBe(true)
+  }
   await page.evaluate(() => { delete (window.visualViewport as { height?: number }).height; window.visualViewport!.dispatchEvent(new Event('resize')) })
   await expect(page.locator('.teachview.kb')).toHaveCount(0)
+  await expect(page.locator('.composer').getByRole('alert')).toBeVisible() // back above the box
 })
